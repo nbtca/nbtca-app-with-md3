@@ -128,6 +128,24 @@ jobs:
             echo "::error::已有 tag 指向另一个提交，请使用新的版本号"
             exit 1
           fi
+          repo="repos/$GITHUB_REPOSITORY"
+          release_id=$(gh api --paginate "$repo/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | .id')
+          if [[ -n "$release_id" ]]; then
+            export ASSET_NAME
+            ASSET_NAME=$(basename "$APK")
+            digest=$(gh api --paginate "$repo/releases/$release_id/assets?per_page=100" \
+              --jq '.[] | select(.name == env.ASSET_NAME) | (.digest // "unknown")')
+            if [[ -z "$digest" ]]; then
+              gh release upload "$TAG" "$APK"
+            elif [[ "$digest" == "sha256:$(sha256sum "$APK" | cut -d' ' -f1)" ]]; then
+              echo "Release already contains the verified APK."
+            else
+              echo "::error::同名 APK 的 SHA-256 不匹配或不可用，请人工核对已有附件"
+              exit 1
+            fi
+            exit 0
+          fi
           flags=()
           if [[ "$VERSION_NAME" == *-* ]]; then
             flags+=(--prerelease)
