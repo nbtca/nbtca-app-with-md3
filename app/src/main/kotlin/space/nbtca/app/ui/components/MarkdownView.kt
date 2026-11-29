@@ -2,6 +2,12 @@ package space.nbtca.app.ui.components
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -160,6 +167,7 @@ private fun RenderBlock(block: MdBlock) {
         }
 
         is MdBlock.Image -> MarkdownImage(src = block.src, alt = block.alt)
+        is MdBlock.Table -> MarkdownTable(block)
 
         MdBlock.Rule -> Box(
             modifier = Modifier
@@ -167,6 +175,38 @@ private fun RenderBlock(block: MdBlock) {
                 .height(1.dp)
                 .background(AppThemeColors.divider)
         )
+    }
+}
+
+@Composable
+private fun MarkdownTable(table: MdBlock.Table) {
+    val colors = MaterialTheme.colorScheme
+    val weights = remember(table) {
+        table.alignments.indices.map { col ->
+            table.rows.maxOf { it.getOrNull(col).orEmpty().length }.coerceIn(7, 24)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minimum = 80.dp
+        val extra = (maxWidth - minimum * weights.size).coerceAtLeast(0.dp)
+        val total = weights.sum().toFloat()
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            table.rows.forEachIndexed { index, row ->
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    weights.forEachIndexed { col, weight ->
+                        val header = index == 0
+                        Box(Modifier.width(minimum + extra * (weight / total)).fillMaxHeight()
+                            .background(if (header) colors.surfaceContainerHigh else colors.surface)
+                            .border(0.5.dp, colors.outlineVariant).padding(8.dp)) {
+                            Text(inline(row.getOrNull(col).orEmpty()), Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
+                                textAlign = table.alignments[col], color = colors.onSurface)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -337,7 +377,8 @@ private fun advancePastLinkWrapper(text: String, afterImage: Int): Int {
     return index
 }
 
-private sealed interface MdBlock {
+internal sealed interface MdBlock {
+    data class Table(val rows: List<List<String>>, val alignments: List<TextAlign>) : MdBlock
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
     data class Bullet(val text: String) : MdBlock
@@ -354,7 +395,35 @@ private val ORDERED = Regex("^(\\d+)[.)]\\s+(.*)$")
 private val IMAGE = Regex("!\\[([^\\]]*)\\]\\(([^)\\s]+)[^)]*\\)")
 private val LINK_WRAPPED_IMAGE = Regex("\\[(!\\[[^\\]]*\\]\\([^)]*\\))\\]\\([^)]*\\)")
 
-private fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
+private val TABLE_DELIMITER = Regex(":?-+:?")
+
+private fun tableCells(raw: String): List<String> {
+    val line = raw.trim()
+    if ('|' !in line) return emptyList()
+    val cells = mutableListOf<String>()
+    val cell = StringBuilder()
+    var i = if (line.startsWith('|')) 1 else 0
+    var separated = i == 1
+    var ended = false
+    while (i < line.length) {
+        val ch = line[i++]
+        ended = ch == '|'
+        when {
+            ended -> {
+                separated = true
+                cells.add(cell.toString().trim())
+                cell.clear()
+            }
+            ch == '\\' && (line.getOrNull(i) == '|' || line.getOrNull(i) == '\\') -> cell.append(line[i++])
+            else -> cell.append(ch)
+        }
+    }
+    if (!separated) return emptyList()
+    if (!ended) cells.add(cell.toString().trim())
+    return cells
+}
+
+internal fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
     val blocks = mutableListOf<MdBlock>()
     val paragraph = StringBuilder()
     val codeBuffer = StringBuilder()
@@ -371,8 +440,10 @@ private fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
     // 先把 [![alt](src)](href) 收敛成 ![alt](src)，简化后续解析。
     val normalized = markdown.replace("\r\n", "\n").replace(LINK_WRAPPED_IMAGE, "$1")
 
-    normalized.split("\n").forEach { raw ->
-        val line = raw.trimEnd()
+    val lines = normalized.lines()
+    var index = 0
+    while (index < lines.size) {
+        val line = lines[index++].trimEnd()
         if (line.trimStart().startsWith(FENCE)) {
             if (inCode) {
                 blocks.add(MdBlock.Code(codeBuffer.toString().trimEnd()))
@@ -382,14 +453,39 @@ private fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
                 flushParagraph()
                 inCode = true
             }
-            return@forEach
+            continue
         }
         if (inCode) {
             codeBuffer.appendLine(line)
-            return@forEach
+            continue
         }
 
         val trimmed = line.trim()
+        if ('|' in trimmed && index < lines.size) {
+            val delimiters = tableCells(lines[index])
+            if (delimiters.isNotEmpty() && delimiters.all(TABLE_DELIMITER::matches)) {
+                val header = tableCells(trimmed)
+                if (header.size == delimiters.size) {
+                    flushParagraph()
+                    index++
+                    val rows = mutableListOf(header)
+                    while (index < lines.size) {
+                        val cells = tableCells(lines[index])
+                        if (cells.isEmpty() || lines[index].trimStart().startsWith(FENCE)) break
+                        rows.add(cells)
+                        index++
+                    }
+                    blocks.add(MdBlock.Table(rows, delimiters.map {
+                        when {
+                            it.startsWith(':') && it.endsWith(':') -> TextAlign.Center
+                            it.endsWith(':') -> TextAlign.End
+                            else -> TextAlign.Start
+                        }
+                    }))
+                    continue
+                }
+            }
+        }
         val heading = HEADING.find(trimmed)
         when {
             trimmed.isEmpty() -> flushParagraph()

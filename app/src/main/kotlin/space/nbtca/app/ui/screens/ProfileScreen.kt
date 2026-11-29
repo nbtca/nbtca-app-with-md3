@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import space.nbtca.app.core.academic.SchoolCookieSession
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -84,6 +85,7 @@ fun ProfileScreen(
     val auth by authManager.state.collectAsState()
     val colors = MaterialTheme.colorScheme
     var showAppearance by rememberSaveable { mutableStateOf(false) }
+    var showDormitory by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var showLogin by rememberSaveable { mutableStateOf(false) }
 
@@ -104,7 +106,7 @@ fun ProfileScreen(
     // 学号可能被外部修改，用状态跟踪以便对话框关闭后立即刷新展示
     var academicBound by remember { mutableStateOf(academicStore.studentId) }
     var academicSession by remember {
-        mutableStateOf(academicStore.studentId.isNotBlank() && !academicStore.cookies.isNullOrBlank())
+        mutableStateOf(academicStore.studentId.isNotBlank() && SchoolCookieSession.hasAcademicCookies())
     }
     var showCampusLogin by remember { mutableStateOf(false) }
     var academicSigningOut by remember { mutableStateOf(false) }
@@ -119,6 +121,14 @@ fun ProfileScreen(
     }
     if (showAppearance) {
         AppearanceScreen(appearance, onAppearanceChange, onBack = { showAppearance = false })
+        return
+    }
+    if (showDormitory) {
+        DormitoryScreen(academicStore, onBack = {
+            academicBound = academicStore.studentId
+            academicSession = academicBound.isNotBlank() && SchoolCookieSession.hasAcademicCookies()
+            showDormitory = false
+        })
         return
     }
 
@@ -264,6 +274,13 @@ fun ProfileScreen(
                         academicSignOutFailed = false
                         showAcademicDialog = true
                     }
+                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp), color = AppThemeColors.divider)
+                    SettingRow(
+                        icon = Icons.Default.School,
+                        title = "寝室文明查询",
+                        subtitle = "使用教务会话查询学工记录",
+                        trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray) }
+                    ) { showDormitory = true }
                 }
             }
 

@@ -17,18 +17,18 @@ class AcademicStoreTest {
     @Test fun switchingAccountsAndSigningOutDoNotExposeAnotherStudentsSnapshots() {
         val preferences = MemoryPreferences()
         val store = AcademicStore(preferences)
-        store.saveSnapshot(alice, "session=alice")
+        store.saveSnapshot(alice)
 
-        store.saveWebSession("bob", "session=bob")
+        store.saveWebSession("bob")
         assertTrue(store.loadSnapshots().isEmpty())
-        store.saveSnapshot(bob, "session=bob")
+        store.saveSnapshot(bob)
         assertEquals(listOf(bob), AcademicStore(preferences).loadSnapshots())
 
         store.clearCredentials()
         assertTrue(store.loadSnapshots().isEmpty())
-        assertNull(store.cookies)
+        assertNull(preferences.getString("cookies", null))
 
-        store.saveWebSession("alice", "session=new-alice")
+        store.saveWebSession("alice")
         assertEquals(listOf(alice), store.loadSnapshots())
     }
 
@@ -42,9 +42,10 @@ class AcademicStoreTest {
             .apply()
 
         assertTrue(store.loadSnapshots().isEmpty())
-        store.saveWebSession("bob", "session=bob")
+        store.saveWebSession("bob")
+        assertNull(preferences.getString("cookies", null))
         assertTrue(store.loadSnapshots().isEmpty())
-        store.saveWebSession("alice", "session=alice")
+        store.saveWebSession("alice")
         assertEquals(listOf(alice), store.loadSnapshots())
 
         preferences.edit().putString("snapshot", Json.encodeToString(alice.copy(studentId = ""))).apply()

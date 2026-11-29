@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
-import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -61,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import space.nbtca.app.core.academic.AcademicStore
 import space.nbtca.app.core.academic.AcademicWebSync
+import space.nbtca.app.core.academic.SchoolCookieSession
 import space.nbtca.app.ui.theme.AppColors
 
 private enum class LoginStep { Portal, SingleSignOn, Menu, Timetable }
@@ -181,13 +181,12 @@ fun CampusLoginScreen(
         }
         if (view !== webView || version != pageVersion || view.url != url || loadError != null) return@LaunchedEffect
         val studentId = result?.let(AcademicWebSync::decodeStudentId).orEmpty()
-        val cookies = AcademicWebSync.sessionCookies()
-        if (studentId.isEmpty() || cookies == null) {
+        if (studentId.isEmpty() || !SchoolCookieSession.hasAcademicCookies()) {
             loadError = "未能确认当前教务学号，请重试"
             return@LaunchedEffect
         }
-        store.saveWebSession(studentId, cookies)
-        CookieManager.getInstance().flush()
+        SchoolCookieSession.persist()
+        store.saveWebSession(studentId)
         onLoggedIn()
     }
 
@@ -220,8 +219,7 @@ fun CampusLoginScreen(
                                     webView = this
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
-                                    CookieManager.getInstance().setAcceptCookie(true)
-                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                    SchoolCookieSession.configure(this)
                                     webViewClient = object : WebViewClient() {
                                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                             if (view !== webView || attempt != reloadToken || loadError != null) return

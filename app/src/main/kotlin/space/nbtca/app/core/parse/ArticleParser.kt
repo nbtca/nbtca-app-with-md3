@@ -161,13 +161,34 @@ object ArticleParser {
                     write("---")
                     ensureNewlines(2)
                 }
-                "figure", "figcaption", "table", "thead", "tbody", "tr", "td", "th" -> {
+                "table" -> renderTable(element)
+                "figure", "figcaption" -> {
                     ensureNewlines(2)
                     renderChildren(element)
                     ensureNewlines(2)
                 }
                 else -> renderChildren(element)
             }
+        }
+
+        private fun renderTable(table: Element) {
+            ensureNewlines(2)
+            table.children().firstOrNull { it.tagName() == "caption" }?.let {
+                renderChildren(it)
+                ensureNewlines(2)
+            }
+            val rows = table.select("tr").filter { it.closest("table") == table }.map { row ->
+                row.children().filter { it.tagName() == "th" || it.tagName() == "td" }.map { cell ->
+                    MarkdownRenderer(baseUrl).apply { renderChildren(cell) }.toString().trim()
+                        .replace(Regex("\\s*\\n\\s*"), " ").replace("\\", "\\\\").replace("|", "\\|")
+                }
+            }.filter { it.isNotEmpty() }
+            val columns = rows.maxOfOrNull { it.size } ?: return
+            rows.forEachIndexed { index, row ->
+                write((0 until columns).joinToString(" | ", "| ", " |\n") { row.getOrElse(it) { "" } })
+                if (index == 0) write(List(columns) { "---" }.joinToString(" | ", "| ", " |\n"))
+            }
+            ensureNewlines(2)
         }
 
         private fun renderText(raw: String) {

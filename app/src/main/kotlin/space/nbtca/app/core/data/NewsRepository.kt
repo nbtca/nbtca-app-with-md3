@@ -86,7 +86,8 @@ class NewsRepository(
     suspend fun getArticle(id: String): Result<NewsArticle> = withContext(Dispatchers.IO) {
         if (id.isBlank()) return@withContext Result.failure(ApiException("文章 id 为空", null))
 
-        cache.read("article:$id", NewsArticle.serializer(), ARTICLE_TTL_MS)
+        val cacheKey = "article:v2:$id"
+        cache.read(cacheKey, NewsArticle.serializer(), ARTICLE_TTL_MS)
             ?.takeIf { !it.contentMarkdown.isNullOrBlank() }
             ?.let { return@withContext Result.success(it) }
 
@@ -109,10 +110,11 @@ class NewsRepository(
                 coverUrl = coverStore.materialize(id, rawCover),
                 contentMarkdown = markdown
             )
-            cache.write("article:$id", NewsArticle.serializer(), article)
+            cache.write(cacheKey, NewsArticle.serializer(), article)
             Result.success(article)
         } catch (error: Exception) {
-            val stale = cache.readStale("article:$id", NewsArticle.serializer())
+            val stale = cache.readStale(cacheKey, NewsArticle.serializer())
+                ?: cache.readStale("article:$id", NewsArticle.serializer())
             if (stale != null) {
                 Result.success(stale)
             } else {

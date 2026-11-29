@@ -63,27 +63,27 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
     }
 
     @Synchronized
-    internal fun saveSnapshot(snapshot: AcademicSnapshot, sessionCookies: String) {
+    internal fun saveSnapshot(snapshot: AcademicSnapshot) {
         val retained = readSnapshots().filterNot {
             it.studentId == snapshot.studentId && it.matchesTerm(snapshot)
         }
         prefs.edit()
-            .putSession(snapshot.studentId, sessionCookies)
+            .putVerifiedIdentity(snapshot.studentId)
             .putString(KEY_SNAPSHOTS, json.encodeToString(listOf(snapshot) + retained))
             .remove(KEY_SNAPSHOT)
             .apply()
     }
 
     @Synchronized
-    internal fun saveWebSession(studentId: String, sessionCookies: String) {
-        prefs.edit().putSession(studentId, sessionCookies).apply()
+    internal fun saveWebSession(studentId: String) {
+        prefs.edit().putVerifiedIdentity(studentId).apply()
     }
 
-    private fun SharedPreferences.Editor.putSession(studentId: String, sessionCookies: String): SharedPreferences.Editor {
-        require(studentId.isNotBlank() && sessionCookies.isNotBlank())
+    private fun SharedPreferences.Editor.putVerifiedIdentity(studentId: String): SharedPreferences.Editor {
+        require(studentId.isNotBlank())
         if (studentId != this@AcademicStore.studentId) remove(KEY_PASSWORD)
         return putString(KEY_VERIFIED_STUDENT_ID, studentId)
-            .putString(KEY_COOKIES, sessionCookies)
+            .remove(KEY_LEGACY_COOKIES)
             .remove(KEY_STUDENT_ID)
     }
 
@@ -93,7 +93,7 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
             .remove(KEY_VERIFIED_STUDENT_ID)
             .remove(KEY_STUDENT_ID)
             .remove(KEY_PASSWORD)
-            .remove(KEY_COOKIES)
+            .remove(KEY_LEGACY_COOKIES)
             .apply()
     }
 
@@ -121,7 +121,8 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
             "https://authserver.nbt.edu.cn/authserver/login",
             AcademicWebSync.JWXT_SSO_URL,
             AcademicWebSync.JWXT_MENU_URL,
-            AcademicWebSync.TIMETABLE_URL
+            AcademicWebSync.TIMETABLE_URL,
+            SchoolWebTarget.Dormitory.entry.substringBefore('#')
         )
         for (url in entryPoints) {
             val header = manager.getCookie(url) ?: continue
@@ -150,9 +151,6 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
     }
 
     fun clearAll() = prefs.edit().clear().apply()
-
-    val cookies: String?
-        get() = prefs.getString(KEY_COOKIES, null)
 
     // ---------------- Keystore AES/GCM ----------------
 
@@ -200,7 +198,7 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
         private const val KEY_PASSWORD = "password_cipher"
         private const val KEY_SNAPSHOT = "snapshot"
         private const val KEY_SNAPSHOTS = "term_snapshots"
-        private const val KEY_COOKIES = "cookies"
+        private const val KEY_LEGACY_COOKIES = "cookies"
         private const val KEY_ALIAS = "nbtca_academic_password"
 
         @Volatile

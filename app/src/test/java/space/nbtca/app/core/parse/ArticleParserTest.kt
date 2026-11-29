@@ -7,8 +7,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import space.nbtca.app.ui.components.MdBlock
+import space.nbtca.app.ui.components.parseMarkdownBlocks
 
 class ArticleParserTest {
+    @Test
+    fun guideTableKeepsColumnsAndInlineFormattingThroughBothParsers() {
+        val html = """<article><h4>3.4.1 聊天</h4><table><tr><th>功能</th><th>作用</th></tr>
+            <tr><td>回车键</td><td>按 <code>Enter</code> 发送 A|B</td></tr>
+            <tr><td>字号</td><td></td></tr></table><p>下一节</p></article>"""
+        val blocks = parseMarkdownBlocks(ArticleParser.parse(html, "https://nbtca.space").markdown)
+        val table = blocks[1] as MdBlock.Table
+        assertEquals(listOf(listOf("功能", "作用"), listOf("回车键", "按 `Enter` 发送 A|B"),
+            listOf("字号", "")), table.rows)
+        assertEquals(MdBlock.Paragraph("下一节"), blocks.last())
+    }
+
     @Test
     fun convertsArticleHtmlToMarkdown() {
         val parsed = ArticleParser.parse(

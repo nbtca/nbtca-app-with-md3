@@ -42,14 +42,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import space.nbtca.app.core.config.AppFontSize
+import space.nbtca.app.core.config.AppSettings
 import space.nbtca.app.core.config.AppearanceSettings
 import space.nbtca.app.core.config.ThemeMode
 import space.nbtca.app.core.config.ThemePalette
@@ -66,6 +72,10 @@ internal fun AppearanceScreen(
 ) {
     val isDark = LocalIsDark.current
     val dynamicColor = supportsWallpaperColors && appearance.dynamicColor
+    val context = LocalContext.current
+    val settings = remember(context) { AppSettings.getInstance(context) }
+    var frogUnlocked by remember(settings) { mutableStateOf(settings.frogIconUnlocked) }
+    val frogAvailable = frogUnlocked || appearance.palette == ThemePalette.Frog
     BackHandler(onBack = onBack)
 
     Scaffold(
@@ -127,13 +137,20 @@ internal fun AppearanceScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppearanceHeading("桌面图标")
-                    LauncherIconPicker()
+                    LauncherIconPicker(
+                        frogUnlocked = frogAvailable,
+                        onUnlockFrog = {
+                            settings.frogIconUnlocked = true
+                            frogUnlocked = true
+                        }
+                    )
                 }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppearanceHeading("主题配色")
                     PalettePicker(
+                        palettes = ThemePalette.entries.filter { it != ThemePalette.Frog || frogAvailable },
                         selected = appearance.palette.takeUnless { dynamicColor },
                         isDark = isDark,
                         onSelect = { onAppearanceChange(appearance.copy(palette = it, dynamicColor = false)) }
@@ -210,6 +227,7 @@ private fun <T> AppearanceOptions(
 
 @Composable
 private fun PalettePicker(
+    palettes: List<ThemePalette>,
     selected: ThemePalette?,
     isDark: Boolean,
     onSelect: (ThemePalette) -> Unit
@@ -217,9 +235,9 @@ private fun PalettePicker(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 600.dp) 3 else 2
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemePalette.entries.chunked(columns).forEach { palettes ->
+            palettes.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    palettes.forEach { palette ->
+                    row.forEach { palette ->
                         PaletteCard(
                             palette = palette,
                             selected = selected == palette,
@@ -228,6 +246,7 @@ private fun PalettePicker(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
