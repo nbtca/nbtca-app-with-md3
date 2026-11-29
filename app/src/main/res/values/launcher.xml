@@ -5,4 +5,5 @@
     <color name="launcher_ring">#82A9F6</color>
     <color name="launcher_badge">#EDF3FF</color>
     <color name="launcher_face">#1D3C65</color>
+    <color name="launcher_frog_background">#4D392D</color>
 </resources>

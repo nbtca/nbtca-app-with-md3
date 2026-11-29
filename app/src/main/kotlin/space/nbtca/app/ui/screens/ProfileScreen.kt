@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import space.nbtca.app.core.academic.SchoolCookieSession
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -95,16 +96,12 @@ fun ProfileScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
     var updateDone by remember { mutableStateOf(false) }
     var updateChannel by remember { mutableStateOf(space.nbtca.app.core.update.UpdateChannel.STABLE) }
-    val appVersion = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "1.1.0"
-    }
+    val appVersion = space.nbtca.app.BuildConfig.VERSION_NAME
     val updateScope = androidx.compose.runtime.rememberCoroutineScope()
     // 学号可能被外部修改，用状态跟踪以便对话框关闭后立即刷新展示
     var academicBound by remember { mutableStateOf(academicStore.studentId) }
     var academicSession by remember {
-        mutableStateOf(academicStore.studentId.isNotBlank() && !academicStore.cookies.isNullOrBlank())
+        mutableStateOf(academicStore.studentId.isNotBlank() && SchoolCookieSession.hasAcademicCookies())
     }
     var showCampusLogin by remember { mutableStateOf(false) }
     var academicSigningOut by remember { mutableStateOf(false) }
@@ -420,6 +417,7 @@ fun ProfileScreen(
             title = { Text("教务系统账号") },
             text = {
                 Column {
+                    Text("教务同步和寝室文明查询共用此账号，退出会同时清除两者的登录状态。")
                     Text(
                         text = if (academicSession) {
                             "教务会话：已登录" + (if (academicBound.isNotBlank()) "（学号 $academicBound）" else "")
@@ -486,7 +484,7 @@ fun ProfileScreen(
             title = { Text("关于 拔电关机 (NBTCA)") },
             text = {
                 Column {
-                    Text("NBTCA Android App v1.0.0", fontWeight = FontWeight.Bold)
+                    Text("NBTCA Android App v$appVersion", fontWeight = FontWeight.Bold)
                     Text(
                         "“To be at the intersection of technology and liberal arts.”",
                         modifier = Modifier.padding(top = 8.dp),

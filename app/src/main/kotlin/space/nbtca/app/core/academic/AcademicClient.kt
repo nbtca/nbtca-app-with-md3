@@ -13,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -72,12 +73,10 @@ object AcademicClient {
      * 学校在失败若干次后会强制验证码，纯 HTTP 登录不可靠，因此以网页登录为主路径。
      */
     fun syncWithCookies(store: AcademicStore): AcademicSnapshot {
-        val cookies = store.cookies
-        if (cookies.isNullOrBlank()) {
+        if (store.studentId.isBlank() || !SchoolCookieSession.hasAcademicCookies()) {
             throw AcademicException("请先在「个人中心 → 教务系统账号」完成教务网页登录")
         }
-        val jar = JarCookieStore(cookies)
-        val http = cookieClient(jar)
+        val http = cookieClient()
 
         // 网页登录只完成到 webvpn；教务的 SSO 接力与数据请求都在后台用 Cookie 完成。
         runCatching { get(http, "$JWXT_BASE$SSO_ENTRY") }
@@ -89,55 +88,26 @@ object AcademicClient {
             throw AcademicException("后台直连被教务判定未登录，请在「个人中心 → 教务系统账号」重新点一次教务网页登录")
         }
         val snapshot = fetchAll(http, indexHtml, extractStudentId(menuHtml))
-        // 把 SSO 过程中新增的 Cookie 一并保存，下次直接复用。
-        store.saveSnapshot(snapshot, jar.header())
+        SchoolCookieSession.persist()
+        store.saveSnapshot(snapshot)
         return snapshot
-    }
-
-    /** 极简 Cookie 容器：种子来自 WebView，同步过程中吸收 Set-Cookie 以便持久化。 */
-    private class JarCookieStore(seed: String) {
-        private val values = linkedMapOf<String, String>()
-
-        init {
-            seed.split(";").forEach { part ->
-                val index = part.indexOf('=')
-                if (index > 0) {
-                    val name = part.substring(0, index).trim()
-                    val value = part.substring(index + 1).trim()
-                    if (name.isNotEmpty() && value.isNotEmpty()) values[name] = value
-                }
-            }
-        }
-
-        fun header(): String = values.entries.joinToString("; ") { "${it.key}=${it.value}" }
-
-        fun absorb(response: okhttp3.Response) {
-            response.headers.values("Set-Cookie").forEach { raw ->
-                val first = raw.substringBefore(';')
-                val index = first.indexOf('=')
-                if (index > 0) {
-                    val name = first.substring(0, index).trim()
-                    val value = first.substring(index + 1).trim()
-                    if (name.isNotEmpty()) values[name] = value
-                }
-            }
-        }
     }
 
     /** 兼容旧调用：有 Cookie 走 Cookie，否则提示去网页登录。 */
     fun sync(store: AcademicStore): AcademicSnapshot = syncWithCookies(store)
 
-    /** 带 Cookie 自动维护的客户端（会话种子来自 WebView 登录）。 */
-    private fun cookieClient(jar: JarCookieStore): OkHttpClient =
+    /** Every request, including redirects, uses the cookies that match its URL in WebView. */
+    private fun cookieClient(): OkHttpClient =
         OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("Cookie", jar.header())
-                    .header("User-Agent", UA)
-                    .build()
-                val response = chain.proceed(request)
-                jar.absorb(response)
-                response
+            .addNetworkInterceptor { chain ->
+                val original = chain.request()
+                val url = SchoolWebTarget.Academic.allowedUrl(original.url.toString())
+                    ?: throw IOException("教务请求跳转到了未识别的地址")
+                val request = original.newBuilder().removeHeader("Cookie").header("User-Agent", UA)
+                SchoolCookieSession.requestCookies(url)?.let { request.header("Cookie", it) }
+                chain.proceed(request.build()).also {
+                    SchoolCookieSession.saveResponseCookies(url, it.headers.values("Set-Cookie"))
+                }
             }
             .followRedirects(true)
             .followSslRedirects(true)

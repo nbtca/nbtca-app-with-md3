@@ -12,33 +12,41 @@ internal enum class LauncherIcon(
     @DrawableRes val drawable: Int,
     private val alias: String
 ) {
-    Modern("圆章图标", R.mipmap.ic_launcher, "ModernLauncher"),
-    Classic("经典图标", R.mipmap.ic_launcher_classic, "ClassicLauncher");
+    Modern("MD3风", R.mipmap.ic_launcher, "ModernLauncher"),
+    Classic("经典图标", R.mipmap.ic_launcher_classic, "ClassicLauncher"),
+    Frog("可爱小奶娃", R.mipmap.ic_launcher_frog, "FrogLauncher");
 
     private fun component(context: Context) = ComponentName(context.packageName, "${context.packageName}.$alias")
 
     fun select(context: Context) {
         val manager = context.packageManager
-        val chosen = component(context)
-        val other = (if (this == Modern) Classic else Modern).component(context)
         val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val flags = PackageManager.DONT_KILL_APP
+        // The selected alias is enabled first on devices without the batch API.
+        val orderedIcons = listOf(this) + entries.filterNot { it == this }
+        val states = orderedIcons.associate { icon ->
+            icon.component(context) to if (icon == this) enabled else disabled
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.setComponentEnabledSettings(
-                listOf(
-                    PackageManager.ComponentEnabledSetting(chosen, enabled, flags),
-                    PackageManager.ComponentEnabledSetting(other, disabled, flags)
-                )
+                states.map { (component, state) ->
+                    PackageManager.ComponentEnabledSetting(component, state, flags)
+                }
             )
         } else {
-            val previous = manager.getComponentEnabledSetting(chosen)
-            manager.setComponentEnabledSetting(chosen, enabled, flags)
+            val previous = states.keys.associateWith(manager::getComponentEnabledSetting)
+            val applied = mutableListOf<ComponentName>()
             try {
-                manager.setComponentEnabledSetting(other, disabled, flags)
+                for ((component, state) in states) {
+                    manager.setComponentEnabledSetting(component, state, flags)
+                    applied.add(component)
+                }
             } catch (failure: RuntimeException) {
-                manager.setComponentEnabledSetting(chosen, previous, flags)
+                for (component in applied.asReversed()) {
+                    manager.setComponentEnabledSetting(component, previous.getValue(component), flags)
+                }
                 throw failure
             }
         }
@@ -46,8 +54,10 @@ internal enum class LauncherIcon(
 
     companion object {
         fun current(context: Context): LauncherIcon {
-            val state = context.packageManager.getComponentEnabledSetting(Classic.component(context))
-            return if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) Classic else Modern
+            val manager = context.packageManager
+            return entries.firstOrNull { icon ->
+                manager.getComponentEnabledSetting(icon.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } ?: Modern
         }
     }
 }

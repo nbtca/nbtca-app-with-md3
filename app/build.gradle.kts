@@ -1,4 +1,8 @@
+import java.security.MessageDigest
 import java.util.Properties
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 plugins {
     id("com.android.application")
@@ -91,7 +95,43 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
+    }
+}
+
+abstract class GenerateFrogIcon : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val encryptedIcon: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val encrypted = encryptedIcon.get().asFile.readBytes()
+        val nonceSize = 12
+        require(encrypted.size > nonceSize + 16) { "Invalid frog icon payload" }
+
+        // The checkout stores ciphertext. Android's launcher reads the generated resource from the APK.
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest("space.nbtca.app.md3/frog-launcher-resource/v1".toByteArray(Charsets.UTF_8))
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, encrypted, 0, nonceSize))
+        val photo = cipher.doFinal(encrypted, nonceSize, encrypted.size - nonceSize)
+        val output = outputDirectory.file("drawable-nodpi/ic_launcher_frog_art.png").get().asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(photo)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val iconTask = tasks.register<GenerateFrogIcon>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}FrogIcon") {
+            encryptedIcon.set(layout.projectDirectory.file("src/main/encrypted/frog_icon.enc"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(iconTask, GenerateFrogIcon::outputDirectory)
     }
 }
 

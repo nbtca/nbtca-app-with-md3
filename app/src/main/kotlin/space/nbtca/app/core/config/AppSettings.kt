@@ -15,7 +15,8 @@ enum class ThemePalette(val key: String, val label: String) {
     Lilac("lilac", "暮藤紫"),
     Amber("amber", "琥珀橙"),
     Rose("rose", "山茶红"),
-    Graphite("graphite", "石墨灰")
+    Graphite("graphite", "石墨灰"),
+    Frog("frog", "奶蛙色")
 }
 
 enum class AppFontSize(val key: String, val label: String, val multiplier: Float) {
@@ -35,6 +36,10 @@ data class AppearanceSettings(
 
 class AppSettings private constructor(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+
+    internal var frogIconUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_FROG_ICON_UNLOCKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_FROG_ICON_UNLOCKED, value).apply()
 
     var appearance: AppearanceSettings
         get() {
@@ -62,6 +67,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_PALETTE = "settings.theme_palette"
         private const val KEY_DYNAMIC_COLOR = "settings.dynamic_color"
         private const val KEY_FONT_SIZE = "settings.font_size"
+        private const val KEY_FROG_ICON_UNLOCKED = "settings.frog_icon_unlocked"
 
         @Volatile
         private var instance: AppSettings? = null

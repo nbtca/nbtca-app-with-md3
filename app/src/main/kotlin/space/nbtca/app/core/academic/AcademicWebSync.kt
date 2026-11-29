@@ -1,6 +1,5 @@
 package space.nbtca.app.core.academic
 
-import android.webkit.CookieManager
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -96,23 +95,6 @@ object AcademicWebSync {
           return null;
         })()
     """.trimIndent()
-
-    internal fun sessionCookies(): String? {
-        val manager = CookieManager.getInstance()
-        val timetableCookies = manager.getCookie(TIMETABLE_URL)?.takeIf { it.isNotBlank() } ?: return null
-        return listOf(manager.getCookie(AUTH_ORIGIN), manager.getCookie(PORTAL_URL), timetableCookies)
-            .filterNotNull()
-            .flatMap { it.split(';') }
-            .mapNotNull { cookie ->
-                val name = cookie.substringBefore('=').trim()
-                val value = cookie.substringAfter('=', "").trim()
-                if (name.isEmpty() || value.isEmpty()) null else name to value
-            }
-            .toMap()
-            .entries
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString("; ") { (name, value) -> "$name=$value" }
-    }
 
     internal fun decodeStudentId(result: String): String =
         runCatching { json.parseToJsonElement(result).jsonPrimitive.contentOrNull.orEmpty().trim() }

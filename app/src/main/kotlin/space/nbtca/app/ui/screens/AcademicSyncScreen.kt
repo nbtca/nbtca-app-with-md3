@@ -52,14 +52,14 @@ import space.nbtca.app.core.academic.AcademicException
 import space.nbtca.app.core.academic.AcademicStore
 import space.nbtca.app.core.academic.AcademicTerm
 import space.nbtca.app.core.academic.AcademicWebSync
+import space.nbtca.app.core.academic.SchoolCookieSession
 import space.nbtca.app.core.academic.TermCatalog
 import space.nbtca.app.ui.theme.AppThemeColors
 import java.util.UUID
 import kotlin.coroutines.resume
 
 /**
- * 教务同步：登录与取数在同一个 WebView 内完成。
- * webvpn 会话绑在 WebView 上，另开隐藏 WebView 会丢会话，所以必须复用这一页。
+ * 教务同步通过学校页面的同源请求读取数据，登录 Cookie 与寝室查询共享。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -112,6 +112,7 @@ fun AcademicSyncScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
+                        SchoolCookieSession.configure(this)
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 loading = true
@@ -274,9 +275,11 @@ fun AcademicSyncScreen(
                         if (batchStudentId != null && snapshot.studentId != batchStudentId) {
                             throw AcademicException("教务账号在同步期间变更，请重新同步")
                         }
-                        val cookies = AcademicWebSync.sessionCookies()
-                            ?: throw AcademicException("教务会话已失效，请重新登录")
-                        store.saveSnapshot(snapshot, cookies)
+                        if (!SchoolCookieSession.hasAcademicCookies()) {
+                            throw AcademicException("教务会话已失效，请重新登录")
+                        }
+                        SchoolCookieSession.persist()
+                        store.saveSnapshot(snapshot)
                         batchStudentId = snapshot.studentId
                     } catch (cancelled: CancellationException) {
                         throw cancelled

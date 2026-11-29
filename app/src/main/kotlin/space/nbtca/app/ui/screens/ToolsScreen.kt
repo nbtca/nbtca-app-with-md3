@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Refresh
@@ -79,6 +80,7 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
     var showCalendar by remember { mutableStateOf(false) }
     var monitorExpanded by remember { mutableStateOf(false) }
     var academicPage by remember { mutableStateOf<String?>(null) }
+    var showDormitory by remember { mutableStateOf(false) }
 
     fun load() {
         if (isLoading) return
@@ -93,6 +95,11 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
     }
 
     LaunchedEffect(Unit) { load() }
+
+    if (showDormitory) {
+        DormitoryScreen(academicStore, onBack = { showDormitory = false })
+        return
+    }
 
     if (showCalendar) {
         AssociationCalendarScreen(
@@ -216,6 +223,22 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
                         subtitle = "成绩与绩点"
                     ) { academicPage = "grades" }
                 }
+            }
+
+            item {
+                Text(
+                    "学工",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.titleMediumEmphasized
+                )
+                ToolEntry(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    icon = Icons.Default.Home,
+                    iconBackground = colors.tertiaryContainer,
+                    iconColor = colors.onTertiaryContainer,
+                    title = "寝室文明查询",
+                    subtitle = "查看宿舍和个人卫生检查记录"
+                ) { showDormitory = true }
             }
 
             item {
