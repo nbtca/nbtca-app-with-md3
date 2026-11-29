@@ -85,7 +85,6 @@ fun ProfileScreen(
     val auth by authManager.state.collectAsState()
     val colors = MaterialTheme.colorScheme
     var showAppearance by rememberSaveable { mutableStateOf(false) }
-    var showDormitory by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var showLogin by rememberSaveable { mutableStateOf(false) }
 
@@ -97,11 +96,7 @@ fun ProfileScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
     var updateDone by remember { mutableStateOf(false) }
     var updateChannel by remember { mutableStateOf(space.nbtca.app.core.update.UpdateChannel.STABLE) }
-    val appVersion = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "1.1.0"
-    }
+    val appVersion = space.nbtca.app.BuildConfig.VERSION_NAME
     val updateScope = androidx.compose.runtime.rememberCoroutineScope()
     // 学号可能被外部修改，用状态跟踪以便对话框关闭后立即刷新展示
     var academicBound by remember { mutableStateOf(academicStore.studentId) }
@@ -121,14 +116,6 @@ fun ProfileScreen(
     }
     if (showAppearance) {
         AppearanceScreen(appearance, onAppearanceChange, onBack = { showAppearance = false })
-        return
-    }
-    if (showDormitory) {
-        DormitoryScreen(academicStore, onBack = {
-            academicBound = academicStore.studentId
-            academicSession = academicBound.isNotBlank() && SchoolCookieSession.hasAcademicCookies()
-            showDormitory = false
-        })
         return
     }
 
@@ -274,13 +261,6 @@ fun ProfileScreen(
                         academicSignOutFailed = false
                         showAcademicDialog = true
                     }
-                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp), color = AppThemeColors.divider)
-                    SettingRow(
-                        icon = Icons.Default.School,
-                        title = "寝室文明查询",
-                        subtitle = "使用教务会话查询学工记录",
-                        trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray) }
-                    ) { showDormitory = true }
                 }
             }
 
@@ -437,6 +417,7 @@ fun ProfileScreen(
             title = { Text("教务系统账号") },
             text = {
                 Column {
+                    Text("教务同步和寝室文明查询共用此账号，退出会同时清除两者的登录状态。")
                     Text(
                         text = if (academicSession) {
                             "教务会话：已登录" + (if (academicBound.isNotBlank()) "（学号 $academicBound）" else "")
@@ -503,7 +484,7 @@ fun ProfileScreen(
             title = { Text("关于 拔电关机 (NBTCA)") },
             text = {
                 Column {
-                    Text("NBTCA Android App v1.0.0", fontWeight = FontWeight.Bold)
+                    Text("NBTCA Android App v$appVersion", fontWeight = FontWeight.Bold)
                     Text(
                         "“To be at the intersection of technology and liberal arts.”",
                         modifier = Modifier.padding(top = 8.dp),
