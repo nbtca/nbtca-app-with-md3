@@ -1,5 +1,8 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshableList
+import space.nbtca.app.ui.navigation.ReportPage
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,14 +30,12 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -82,12 +82,12 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
     var academicPage by remember { mutableStateOf<String?>(null) }
     var showDormitory by remember { mutableStateOf(false) }
 
-    fun load() {
+    fun load(forceRefresh: Boolean = false) {
         if (isLoading) return
         isLoading = true
         scope.launch {
             try {
-                status = apiClient.getServiceStatus()
+                status = apiClient.getServiceStatus(forceRefresh)
             } finally {
                 isLoading = false
             }
@@ -95,6 +95,13 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
     }
 
     LaunchedEffect(Unit) { load() }
+
+    val page = when {
+        showDormitory -> "dormitory"
+        showCalendar -> "calendar"
+        else -> academicPage
+    }
+    ReportPage(page ?: "tools", depth = if (page == null) 0 else 1)
 
     if (showDormitory) {
         DormitoryScreen(academicStore, onBack = { showDormitory = false })
@@ -130,16 +137,11 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
         topBar = {
             TopAppBar(
                 title = { Text("工具箱", style = MaterialTheme.typography.titleLargeEmphasized) },
-                actions = {
-                    IconButton(onClick = { load() }, enabled = !isLoading) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新服务状态")
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppThemeColors.surface)
             )
         }
     ) { padding ->
-        LazyColumn(
+        RefreshableList(isLoading, { load(forceRefresh = true) },
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

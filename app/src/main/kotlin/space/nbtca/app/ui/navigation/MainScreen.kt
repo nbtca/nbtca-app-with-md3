@@ -38,12 +38,15 @@ import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,8 @@ import space.nbtca.app.core.academic.AcademicStore
 import space.nbtca.app.core.auth.AuthManager
 import space.nbtca.app.core.config.AppearanceSettings
 import space.nbtca.app.core.network.ApiClient
+import space.nbtca.app.core.model.NewsArticle
+import space.nbtca.app.ui.screens.ArticleDetailScreen
 import space.nbtca.app.ui.screens.CardScreen
 import space.nbtca.app.ui.screens.NewsroomScreen
 import space.nbtca.app.ui.screens.ProfileScreen
@@ -76,6 +81,8 @@ fun MainScreen(
     onAppearanceChange: (AppearanceSettings) -> Unit
 ) {
     var index by rememberSaveable { mutableIntStateOf(0) }
+    var article by remember { mutableStateOf<NewsArticle?>(null) }
+    var cardBounds by remember { mutableStateOf(Rect.Zero) }
     val screenState = rememberSaveableStateHolder()
     val context = LocalContext.current
     val academicStore = remember(context) { AcademicStore.getInstance(context) }
@@ -85,7 +92,7 @@ fun MainScreen(
     ) {
         val useRail = maxWidth >= 840.dp
 
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().then(if (article != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             if (useRail) {
                 WideNavigationRail(
                     colors = WideNavigationRailDefaults.colors(
@@ -135,10 +142,13 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    Box(Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight()) {
+                    PageMotionHost(index, Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight()) {
                         screenState.SaveableStateProvider(index) {
                             when (index) {
-                                0 -> NewsroomScreen(apiClient)
+                                0 -> NewsroomScreen(apiClient) { selected, bounds ->
+                                    cardBounds = bounds
+                                    article = selected
+                                }
                                 1 -> RepairScreen(apiClient, authManager)
                                 2 -> ToolsScreen(apiClient, academicStore)
                                 3 -> CardScreen()
@@ -152,6 +162,11 @@ fun MainScreen(
                         }
                     }
                 }
+            }
+        }
+        article?.let { selected ->
+            ArticleWindow(cardBounds, onClosed = { article = null }) { expanded, close ->
+                ArticleDetailScreen(selected, apiClient, expanded, onBack = close)
             }
         }
     }

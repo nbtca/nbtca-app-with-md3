@@ -83,11 +83,11 @@ class NewsRepository(
         }
     }
 
-    suspend fun getArticle(id: String): Result<NewsArticle> = withContext(Dispatchers.IO) {
+    suspend fun getArticle(id: String, forceRefresh: Boolean = false): Result<NewsArticle> = withContext(Dispatchers.IO) {
         if (id.isBlank()) return@withContext Result.failure(ApiException("文章 id 为空", null))
 
         val cacheKey = "article:v2:$id"
-        cache.read(cacheKey, NewsArticle.serializer(), ARTICLE_TTL_MS)
+        if (!forceRefresh) cache.read(cacheKey, NewsArticle.serializer(), ARTICLE_TTL_MS)
             ?.takeIf { !it.contentMarkdown.isNullOrBlank() }
             ?.let { return@withContext Result.success(it) }
 

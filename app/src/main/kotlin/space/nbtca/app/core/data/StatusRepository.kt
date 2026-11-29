@@ -31,16 +31,18 @@ class StatusRepository(
     @Volatile
     private var memoryAt = 0L
 
-    suspend fun get(): ServiceStatus = withContext(Dispatchers.IO) {
+    suspend fun get(forceRefresh: Boolean = false): ServiceStatus = withContext(Dispatchers.IO) {
         mutex.withLock {
             val now = System.currentTimeMillis()
-            memory?.let {
-                if (now - memoryAt < STATUS_TTL_MS) return@withLock it
-            }
-            cache.read(STATUS_CACHE_KEY, ServiceStatus.serializer(), STATUS_TTL_MS)?.let { cached ->
-                memory = cached
-                memoryAt = now
-                return@withLock cached
+            if (!forceRefresh) {
+                memory?.let {
+                    if (now - memoryAt < STATUS_TTL_MS) return@withLock it
+                }
+                cache.read(STATUS_CACHE_KEY, ServiceStatus.serializer(), STATUS_TTL_MS)?.let { cached ->
+                    memory = cached
+                    memoryAt = now
+                    return@withLock cached
+                }
             }
 
             try {

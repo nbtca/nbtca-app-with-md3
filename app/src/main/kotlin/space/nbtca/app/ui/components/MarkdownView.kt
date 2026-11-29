@@ -1,5 +1,9 @@
 package space.nbtca.app.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,18 +20,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -44,8 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import space.nbtca.app.core.util.htmlUnescape
 import space.nbtca.app.ui.theme.AppThemeColors
+import space.nbtca.app.ui.theme.LocalWrapBlogCode
 
 /**
  * Markdown 渲染：支持 1~6 级标题、段落、有序/无序列表、引用、代码块、分隔线、
@@ -54,16 +71,21 @@ import space.nbtca.app.ui.theme.AppThemeColors
  * @param skipLeadingTitle 正文首行 H1 若与文章标题相同则跳过，避免标题重复。
  */
 @Composable
-fun MarkdownText(
+internal fun rememberMarkdownBlocks(
     markdown: String,
-    modifier: Modifier = Modifier,
-    skipLeadingTitle: String? = null
-) {
-    val blocks = remember(markdown, skipLeadingTitle) {
-        skipDuplicateTitle(parseMarkdownBlocks(markdown), skipLeadingTitle)
+    skipLeadingTitle: String
+): List<MdBlock> {
+    val blocks by produceState(emptyList<MdBlock>(), markdown, skipLeadingTitle) {
+        value = withContext(Dispatchers.Default) {
+            skipDuplicateTitle(parseMarkdownBlocks(markdown), skipLeadingTitle)
+        }
     }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        blocks.forEach { block -> RenderBlock(block) }
+    return blocks
+}
+
+internal fun LazyListScope.articleMarkdown(blocks: List<MdBlock>) {
+    items(blocks, contentType = { it.javaClass }) { block ->
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) { RenderBlock(block) }
     }
 }
 
@@ -148,17 +170,35 @@ private fun RenderBlock(block: MdBlock) {
             )
         }
 
-        is MdBlock.Code -> Box(
+        is MdBlock.Code -> Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     MaterialTheme.colorScheme.surfaceContainer,
                     MaterialTheme.shapes.small
                 )
-                .padding(12.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
         ) {
+            val context = LocalContext.current
+            var copied by remember(block.text) { mutableStateOf(false) }
+            LaunchedEffect(copied) {
+                if (copied) {
+                    delay(2000)
+                    copied = false
+                }
+            }
+            DisableSelection {
+                TextButton(modifier = Modifier.align(Alignment.End), onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("代码", block.text))
+                    copied = true
+                }) { Text(if (copied) "已复制" else "复制代码") }
+            }
+            val wrap = LocalWrapBlogCode.current
             Text(
                 text = block.text,
+                modifier = if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState()),
+                softWrap = wrap,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 20.sp,
@@ -437,16 +477,13 @@ internal fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
             .forEach { chunk -> addTextWithImages(blocks, chunk) }
     }
 
-    // 先把 [![alt](src)](href) 收敛成 ![alt](src)，简化后续解析。
-    val normalized = markdown.replace("\r\n", "\n").replace(LINK_WRAPPED_IMAGE, "$1")
-
-    val lines = normalized.lines()
+    val lines = markdown.lines()
     var index = 0
     while (index < lines.size) {
-        val line = lines[index++].trimEnd()
+        val line = lines[index++]
         if (line.trimStart().startsWith(FENCE)) {
             if (inCode) {
-                blocks.add(MdBlock.Code(codeBuffer.toString().trimEnd()))
+                blocks.add(MdBlock.Code(codeBuffer.toString().removeSuffix("\n")))
                 codeBuffer.setLength(0)
                 inCode = false
             } else {
@@ -456,11 +493,11 @@ internal fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
             continue
         }
         if (inCode) {
-            codeBuffer.appendLine(line)
+            codeBuffer.append(line).append('\n')
             continue
         }
 
-        val trimmed = line.trim()
+        val trimmed = line.trim().replace(LINK_WRAPPED_IMAGE, "$1")
         if ('|' in trimmed && index < lines.size) {
             val delimiters = tableCells(lines[index])
             if (delimiters.isNotEmpty() && delimiters.all(TABLE_DELIMITER::matches)) {
@@ -470,7 +507,7 @@ internal fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
                     index++
                     val rows = mutableListOf(header)
                     while (index < lines.size) {
-                        val cells = tableCells(lines[index])
+                        val cells = tableCells(lines[index].replace(LINK_WRAPPED_IMAGE, "$1"))
                         if (cells.isEmpty() || lines[index].trimStart().startsWith(FENCE)) break
                         rows.add(cells)
                         index++
@@ -511,7 +548,7 @@ internal fun parseMarkdownBlocks(markdown: String): List<MdBlock> {
             else -> paragraph.append(trimmed).append('\n')
         }
     }
-    if (inCode && codeBuffer.isNotEmpty()) blocks.add(MdBlock.Code(codeBuffer.toString().trimEnd()))
+    if (inCode && codeBuffer.isNotEmpty()) blocks.add(MdBlock.Code(codeBuffer.toString().removeSuffix("\n")))
     flushParagraph()
     return blocks
 }

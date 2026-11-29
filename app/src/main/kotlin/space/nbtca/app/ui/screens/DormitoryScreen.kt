@@ -1,5 +1,6 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -151,11 +151,9 @@ internal fun DormitoryScreen(store: AcademicStore, onBack: () -> Unit) {
                         }) { Text("返回查询") }
                     } else if (page is DormitoryPage.Service && (reports != null || queryError != null)) {
                         TextButton(onClick = { browsingSchool = true }) { Text("学校原页") }
-                        TextButton(enabled = !loading, onClick = { refresh++ }) { Text("刷新") }
                     }
                 }
             )
-            if (loading && !browsingSchool) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -179,15 +177,20 @@ internal fun DormitoryScreen(store: AcademicStore, onBack: () -> Unit) {
                                 Text("学校要求重新认证，完成教务网页登录后会自动继续查询。")
                                 Button(onClick = { showAcademicLogin = true }) { Text("去教务登录") }
                             }
-                        result != null && failure == null -> DormitoryReportList(result, onSelect = { detail = it })
-                        else -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(failure ?: if (page == DormitoryPage.Connecting) {
-                                "正在使用教务会话连接学工系统…"
-                            } else "正在读取学校公布的检查记录…")
-                            if (failure != null) Button(onClick = {
-                                sessionRetried = false
-                                reconnect()
-                            }) { Text("重试连接") }
+                        result != null && failure == null -> RefreshContent(querying, { refresh++ }, Modifier.fillMaxSize()) {
+                            DormitoryReportList(result, onSelect = { detail = it })
+                        }
+                        else -> RefreshContent(loading, { sessionRetried = false; reconnect() }, Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(failure ?: if (page == DormitoryPage.Connecting) {
+                                    "正在使用教务会话连接学工系统…"
+                                } else "正在读取学校公布的检查记录…")
+                                if (failure != null) Button(onClick = {
+                                    sessionRetried = false
+                                    reconnect()
+                                }) { Text("重试连接") }
+                            }
                         }
                     }
                 }
@@ -216,7 +219,7 @@ private fun DormitoryReportList(reports: List<DormitoryReport>, onSelect: (Dormi
             (semester.isBlank() || it.inspection.semester == semester) &&
             it.matches(keyword.trim())
     }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             OutlinedTextField(
                 value = keyword, onValueChange = { keyword = it },

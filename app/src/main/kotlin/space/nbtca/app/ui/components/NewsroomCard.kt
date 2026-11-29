@@ -13,19 +13,28 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import space.nbtca.app.core.model.NewsArticle
 
 @Composable
-fun NewsroomCard(article: NewsArticle, isLargeFeatured: Boolean, onClick: () -> Unit) {
+fun NewsroomCard(article: NewsArticle, isLargeFeatured: Boolean, onClick: (Rect) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        onClick = { coordinates?.takeIf { it.isAttached }?.let { onClick(it.boundsInWindow()) } },
+        modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates = it },
         shape = if (isLargeFeatured) MaterialTheme.shapes.extraLarge else CardDefaults.shape,
         colors = CardDefaults.cardColors(
             containerColor = if (isLargeFeatured) colors.primaryContainer else colors.surfaceContainerLow,

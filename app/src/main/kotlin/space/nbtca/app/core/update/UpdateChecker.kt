@@ -15,8 +15,8 @@ data class ReleaseInfo(
     val version: String,
     val name: String,
     val notes: String,
-    val pageUrl: String,
     val apkUrl: String?,
+    val digest: String?,
     val prerelease: Boolean = false
 )
 
@@ -30,7 +30,6 @@ enum class UpdateChannel { STABLE, BETA }
 object UpdateChecker {
 
     private const val REPOSITORY = "nbtca/nbtca-app-with-md3"
-    const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases"
     private const val RELEASES_API = "https://api.github.com/repos/$REPOSITORY/releases"
     private const val LATEST_API = "$RELEASES_API/latest"
     private const val LIST_API = "$RELEASES_API?per_page=20"
@@ -85,17 +84,21 @@ object UpdateChecker {
     private fun parseReleaseObject(root: JsonObject): ReleaseInfo? {
         val tag = (root["tag_name"] as? JsonPrimitive)?.contentOrNull ?: return null
         val assets = (root["assets"] as? JsonArray) ?: JsonArray(emptyList())
-        val apk = assets.mapNotNull { it as? JsonObject }
+        val uploaded = assets.filterIsInstance<JsonObject>().filter {
+            (it["state"] as? JsonPrimitive)?.contentOrNull == "uploaded"
+        }
+        val apk = uploaded.firstOrNull {
+            (it["name"] as? JsonPrimitive)?.contentOrNull == "nbtca-app-with-md3-${normalize(tag)}.apk"
+        } ?: uploaded
             .firstOrNull { asset ->
                 (asset["name"] as? JsonPrimitive)?.contentOrNull?.endsWith(".apk", true) == true
             }
-            ?.let { asset -> (asset["browser_download_url"] as? JsonPrimitive)?.contentOrNull }
         return ReleaseInfo(
             version = normalize(tag),
             name = (root["name"] as? JsonPrimitive)?.contentOrNull ?: tag,
             notes = (root["body"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-            pageUrl = (root["html_url"] as? JsonPrimitive)?.contentOrNull ?: RELEASES_PAGE,
-            apkUrl = apk,
+            apkUrl = (apk?.get("browser_download_url") as? JsonPrimitive)?.contentOrNull,
+            digest = (apk?.get("digest") as? JsonPrimitive)?.contentOrNull,
             prerelease = (root["prerelease"] as? JsonPrimitive)?.contentOrNull?.toBoolean() ?: false
         )
     }

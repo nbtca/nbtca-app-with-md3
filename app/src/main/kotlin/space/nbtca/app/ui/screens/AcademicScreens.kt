@@ -1,5 +1,6 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -97,7 +97,6 @@ private fun AcademicScaffold(
     var error by remember { mutableStateOf<String?>(null) }
     val snapshot = snapshots.firstOrNull { it.termKey == selectedTermKey } ?: preferredTerm(snapshots)
 
-    // 只做提示，不自动拉取：是否同步由用户点「同步」决定
     fun requestSync() {
         // 同步页本身带登录能力：没会话时就在那里登录，不再拦截
         error = null
@@ -116,67 +115,64 @@ private fun AcademicScaffold(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
-                actions = {
-                    IconButton(onClick = { requestSync() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "同步教务数据")
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppThemeColors.surface)
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (snapshot != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        TextButton(onClick = { termMenu = true }) {
-                            Text(snapshot.displayTerm, modifier = Modifier.weight(1f, fill = false))
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = "切换学期")
-                        }
-                        DropdownMenu(expanded = termMenu, onDismissRequest = { termMenu = false }) {
-                            snapshots.sortedByDescending { it.displayTerm }.forEach { term ->
-                                DropdownMenuItem(
-                                    text = { Text(term.displayTerm) },
-                                    onClick = {
-                                        selectedTermKey = term.termKey
-                                        termMenu = false
-                                    }
-                                )
+        RefreshContent(showSync, ::requestSync, Modifier.fillMaxSize().padding(padding)) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (snapshot != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            TextButton(onClick = { termMenu = true }) {
+                                Text(snapshot.displayTerm, modifier = Modifier.weight(1f, fill = false))
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = "切换学期")
+                            }
+                            DropdownMenu(expanded = termMenu, onDismissRequest = { termMenu = false }) {
+                                snapshots.sortedByDescending { it.displayTerm }.forEach { term ->
+                                    DropdownMenuItem(
+                                        text = { Text(term.displayTerm) },
+                                        onClick = {
+                                            selectedTermKey = term.termKey
+                                            termMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
+                        Text(
+                            text = "更新于 ${formatSyncTime(snapshot.updatedAt)}",
+                            modifier = Modifier.padding(end = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppThemeColors.textSecondary
+                        )
                     }
+                }
+                error?.let {
                     Text(
-                        text = "更新于 ${formatSyncTime(snapshot.updatedAt)}",
-                        modifier = Modifier.padding(end = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppThemeColors.textSecondary
+                        text = it,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
-            }
-            error?.let {
-                Text(
-                    text = it,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            if (snapshot == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("还没有本地教务数据", color = AppThemeColors.textSecondary)
-                        Button(
-                            onClick = { requestSync() },
-                            modifier = Modifier.padding(top = 12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) { Text("立即同步") }
+                if (snapshot == null) {
+                    Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("还没有本地教务数据", color = AppThemeColors.textSecondary)
+                            Button(
+                                onClick = { requestSync() },
+                                modifier = Modifier.padding(top = 12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            ) { Text("立即同步") }
+                        }
                     }
+                } else {
+                    key(snapshot.termKey) { content(snapshot) }
                 }
-            } else {
-                key(snapshot.termKey) { content(snapshot) }
             }
         }
     }
@@ -318,7 +314,7 @@ fun TimetableScreen(
             }
 
             if (courses.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     Text("本学期暂无课表数据", color = AppThemeColors.textSecondary)
                 }
                 return@Column
@@ -562,7 +558,7 @@ fun ExamsScreen(store: AcademicStore, onBack: () -> Unit) {
     AcademicScaffold(title = "考试查询", store = store, onBack = onBack) { snapshot ->
         val exams = snapshot.exams
         if (exams.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 Text("本学期的考试安排为空", color = AppThemeColors.textSecondary)
             }
             return@AcademicScaffold
@@ -604,7 +600,7 @@ fun GradesScreen(store: AcademicStore, onBack: () -> Unit) {
     AcademicScaffold(title = "成绩查询", store = store, onBack = onBack) { snapshot ->
         val grades = snapshot.grades
         if (grades.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 Text("本学期暂无成绩记录", color = AppThemeColors.textSecondary)
             }
             return@AcademicScaffold

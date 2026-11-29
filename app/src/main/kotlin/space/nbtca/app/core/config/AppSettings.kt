@@ -31,7 +31,8 @@ data class AppearanceSettings(
     val mode: ThemeMode = ThemeMode.System,
     val palette: ThemePalette = ThemePalette.NbtcaBlue,
     val dynamicColor: Boolean = false,
-    val fontSize: AppFontSize = AppFontSize.Standard
+    val fontSize: AppFontSize = AppFontSize.Standard,
+    val wrapBlogCode: Boolean = false
 )
 
 class AppSettings private constructor(context: Context) {
@@ -50,7 +51,8 @@ class AppSettings private constructor(context: Context) {
                 mode = ThemeMode.entries.firstOrNull { it.key == mode } ?: ThemeMode.System,
                 palette = ThemePalette.entries.firstOrNull { it.key == palette } ?: ThemePalette.NbtcaBlue,
                 dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false),
-                fontSize = AppFontSize.entries.firstOrNull { it.key == fontSize } ?: AppFontSize.Standard
+                fontSize = AppFontSize.entries.firstOrNull { it.key == fontSize } ?: AppFontSize.Standard,
+                wrapBlogCode = prefs.getBoolean(KEY_WRAP_BLOG_CODE, false)
             )
         }
         set(value) {
@@ -59,6 +61,7 @@ class AppSettings private constructor(context: Context) {
                 .putString(KEY_PALETTE, value.palette.key)
                 .putBoolean(KEY_DYNAMIC_COLOR, value.dynamicColor)
                 .putString(KEY_FONT_SIZE, value.fontSize.key)
+                .putBoolean(KEY_WRAP_BLOG_CODE, value.wrapBlogCode)
                 .apply()
         }
 
@@ -67,6 +70,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_PALETTE = "settings.theme_palette"
         private const val KEY_DYNAMIC_COLOR = "settings.dynamic_color"
         private const val KEY_FONT_SIZE = "settings.font_size"
+        private const val KEY_WRAP_BLOG_CODE = "settings.wrap_blog_code"
         private const val KEY_FROG_ICON_UNLOCKED = "settings.frog_icon_unlocked"
 
         @Volatile

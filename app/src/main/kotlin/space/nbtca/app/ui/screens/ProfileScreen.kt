@@ -1,5 +1,7 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.navigation.ReportPage
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,12 +91,7 @@ fun ProfileScreen(
 
     var showAboutDialog by remember { mutableStateOf(false) }
     var showAcademicDialog by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var updateChecking by remember { mutableStateOf(false) }
-    var updateResult by remember { mutableStateOf<space.nbtca.app.core.update.ReleaseInfo?>(null) }
-    var updateError by remember { mutableStateOf<String?>(null) }
-    var updateDone by remember { mutableStateOf(false) }
-    var updateChannel by remember { mutableStateOf(space.nbtca.app.core.update.UpdateChannel.STABLE) }
+    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
     val appVersion = space.nbtca.app.BuildConfig.VERSION_NAME
     val updateScope = androidx.compose.runtime.rememberCoroutineScope()
     // 学号可能被外部修改，用状态跟踪以便对话框关闭后立即刷新展示
@@ -106,6 +102,14 @@ fun ProfileScreen(
     var showCampusLogin by remember { mutableStateOf(false) }
     var academicSigningOut by remember { mutableStateOf(false) }
     var academicSignOutFailed by remember { mutableStateOf(false) }
+
+    val page = when {
+        showLogin -> "login"
+        showAppearance -> "appearance"
+        showCampusLogin -> "school-login"
+        else -> "profile"
+    }
+    ReportPage(page, depth = if (page == "profile") 0 else 1)
 
     if (showLogin) {
         LoginScreen(
@@ -292,124 +296,7 @@ fun ProfileScreen(
         }
     }
 
-    if (showUpdateDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showUpdateDialog = false
-                updateDone = false
-                updateError = null
-                updateResult = null
-            },
-            title = { Text("检查更新") },
-            text = {
-                Column {
-                    Text("当前版本 $appVersion", style = MaterialTheme.typography.bodyMedium)
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = updateChannel == space.nbtca.app.core.update.UpdateChannel.STABLE,
-                            enabled = !updateChecking,
-                            onClick = {
-                                updateChannel = space.nbtca.app.core.update.UpdateChannel.STABLE
-                                updateDone = false
-                                updateError = null
-                                updateResult = null
-                            },
-                            label = { Text("稳定版", fontSize = 12.sp) }
-                        )
-                        FilterChip(
-                            selected = updateChannel == space.nbtca.app.core.update.UpdateChannel.BETA,
-                            enabled = !updateChecking,
-                            onClick = {
-                                updateChannel = space.nbtca.app.core.update.UpdateChannel.BETA
-                                updateDone = false
-                                updateError = null
-                                updateResult = null
-                            },
-                            label = { Text("Beta", fontSize = 12.sp) }
-                        )
-                    }
-                    when {
-                        updateChecking -> Text(
-                            "正在检查…",
-                            modifier = Modifier.padding(top = 12.dp),
-                            fontSize = 13.sp
-                        )
-                        updateError != null -> Text(
-                            "检查失败：${updateError}",
-                            modifier = Modifier.padding(top = 12.dp),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        updateDone && updateResult == null -> Text(
-                            "已是所选渠道的最新版本",
-                            modifier = Modifier.padding(top = 12.dp),
-                            fontSize = 13.sp,
-                            color = AppThemeColors.textSecondary
-                        )
-                        updateResult != null -> {
-                            val info = updateResult!!
-                            Text(
-                                "发现新版本 ${info.version}${if (info.prerelease) "（Beta）" else ""}",
-                                modifier = Modifier.padding(top = 12.dp),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = info.notes.take(600),
-                                modifier = Modifier.padding(top = 8.dp),
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = AppThemeColors.textSecondary
-                            )
-                        }
-                    }
-                    if (updateError != null) {
-                        TextButton(onClick = {
-                            openUrl(context, space.nbtca.app.core.update.UpdateChecker.RELEASES_PAGE)
-                        }) { Text("在 GitHub 查看发布页") }
-                    }
-                }
-            },
-            confirmButton = {
-                val info = updateResult
-                if (info != null) {
-                    TextButton(onClick = {
-                        val target = info.pageUrl
-                        showUpdateDialog = false
-                        updateDone = false
-                        updateResult = null
-                        openUrl(context, target)
-                    }) { Text("查看发布页") }
-                } else {
-                    TextButton(enabled = !updateChecking, onClick = {
-                        updateChecking = true
-                        updateDone = false
-                        updateError = null
-                        updateResult = null
-                        updateScope.launch {
-                            val result = space.nbtca.app.core.update.UpdateChecker.check(appVersion, updateChannel)
-                            updateChecking = false
-                            updateDone = true
-                            result.onSuccess { updateResult = it }
-                                .onFailure { updateError = it.message ?: "检查更新失败" }
-                        }
-                    }) { Text("检查") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showUpdateDialog = false
-                    updateDone = false
-                    updateError = null
-                    updateResult = null
-                }) { Text("关闭") }
-            }
-        )
-    }
+    if (showUpdateDialog) AppUpdateDialog(appVersion) { showUpdateDialog = false }
 
     if (showAcademicDialog) {
         AlertDialog(

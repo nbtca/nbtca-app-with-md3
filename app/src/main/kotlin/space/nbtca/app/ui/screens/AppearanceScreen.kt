@@ -117,6 +117,19 @@ internal fun AppearanceScreen(
                     }
                 }
             }
+            item {
+                ListItem(
+                    modifier = Modifier.clip(MaterialTheme.shapes.medium).toggleable(
+                        value = appearance.wrapBlogCode,
+                        role = Role.Switch,
+                        onValueChange = { onAppearanceChange(appearance.copy(wrapBlogCode = it)) }
+                    ),
+                    headlineContent = { Text("博客代码自动换行") },
+                    supportingContent = { Text("关闭时可左右滑动查看长行") },
+                    trailingContent = { Switch(checked = appearance.wrapBlogCode, onCheckedChange = null) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                )
+            }
             if (supportsWallpaperColors) {
                 item {
                     val colors = MaterialTheme.colorScheme

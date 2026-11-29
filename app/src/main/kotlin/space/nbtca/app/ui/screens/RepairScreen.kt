@@ -1,5 +1,10 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshContent
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import space.nbtca.app.ui.navigation.ReportPage
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +40,6 @@ import androidx.compose.material.icons.filled.LaptopChromebook
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Terminal
@@ -157,12 +161,18 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
         }
     }
 
-    fun loadCalendar() {
+    var calendarLoading by remember { mutableStateOf(false) }
+    fun loadCalendar(forceRefresh: Boolean = false) {
+        if (calendarLoading) return
+        calendarLoading = true
         scope.launch {
-            apiClient.getAssociationCalendar().onSuccess { data ->
-                calendar = data
-                // 只有日历里确实排了维修/义诊场次时才展示维修日卡片。
-                repairDayEvent = data.events.withoutPlaceholders().firstOrNull { it.isRepairDayEvent() }
+            try {
+                apiClient.getAssociationCalendar(forceRefresh).onSuccess { data ->
+                    calendar = data
+                    repairDayEvent = data.events.withoutPlaceholders().firstOrNull { it.isRepairDayEvent() }
+                }
+            } finally {
+                calendarLoading = false
             }
         }
     }
@@ -173,6 +183,15 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
         loadTickets()
         loadCalendar()
     }
+
+    val page = when {
+        showCreate -> "create"
+        openedTicket != null -> "ticket"
+        showCalendar -> "calendar"
+        showLogin -> "login"
+        else -> "repair"
+    }
+    ReportPage(page, depth = if (page == "repair") 0 else 1, order = tabIndex)
 
     if (showCreate) {
         CreateTicketScreen(
@@ -273,9 +292,6 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
                                 }
                             }
                         }
-                        IconButton(onClick = { loadTickets() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "刷新工单")
-                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = AppThemeColors.surface)
                 )
@@ -306,7 +322,10 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        RefreshContent(isLoading || calendarLoading, {
+            loadTickets()
+            if (tabIndex == 0) loadCalendar(forceRefresh = true)
+        }, Modifier.fillMaxSize().padding(padding)) {
             when (tabIndex) {
                 0 -> OverviewTab(
                     repairDayEvent = repairDayEvent,
@@ -657,7 +676,7 @@ private fun RecordsTab(
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
             tickets.isEmpty() -> Column(
-                modifier = Modifier.fillMaxSize().padding(vertical = 60.dp, horizontal = 24.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 60.dp, horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(

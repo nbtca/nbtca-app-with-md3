@@ -17,7 +17,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val dataUriCache = object : LruCache<String, Bitmap>(4) {}
 
@@ -77,7 +80,11 @@ fun CoverImage(
     }
 
     if (url.startsWith("data:", ignoreCase = true)) {
-        val bitmap = remember(url) { decodeDataUri(url) }
+        val bitmap = key(url) {
+            produceState(dataUriCache.get(url)) {
+                if (value == null) value = withContext(Dispatchers.Default) { decodeDataUri(url) }
+            }.value
+        }
         if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),

@@ -74,16 +74,18 @@ class CalendarRepository(
         }
     }
 
-    suspend fun getAssociationCalendar(): Result<AssociationCalendar> = withContext(Dispatchers.IO) {
+    suspend fun getAssociationCalendar(forceRefresh: Boolean = false): Result<AssociationCalendar> = withContext(Dispatchers.IO) {
         mutex.withLock {
             val now = System.currentTimeMillis()
-            eventsMemory?.let {
-                if (now - eventsMemoryAt < CALENDAR_TTL_MS) return@withLock Result.success(it)
-            }
-            cache.read(EVENTS_CACHE_KEY, AssociationCalendar.serializer(), CALENDAR_TTL_MS)?.let { cached ->
-                eventsMemory = cached
-                eventsMemoryAt = now
-                return@withLock Result.success(cached)
+            if (!forceRefresh) {
+                eventsMemory?.let {
+                    if (now - eventsMemoryAt < CALENDAR_TTL_MS) return@withLock Result.success(it)
+                }
+                cache.read(EVENTS_CACHE_KEY, AssociationCalendar.serializer(), CALENDAR_TTL_MS)?.let { cached ->
+                    eventsMemory = cached
+                    eventsMemoryAt = now
+                    return@withLock Result.success(cached)
+                }
             }
 
             try {

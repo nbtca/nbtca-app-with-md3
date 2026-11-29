@@ -1,5 +1,8 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshContent
+import space.nbtca.app.ui.navigation.ReportPage
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +29,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -48,13 +51,12 @@ import space.nbtca.app.ui.components.OfflineBanner
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun NewsroomScreen(apiClient: ApiClient) {
+fun NewsroomScreen(apiClient: ApiClient, onOpenArticle: (NewsArticle, Rect) -> Unit) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var feed by remember { mutableStateOf<NewsFeedResult?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf("全部") }
-    var openedArticle by remember { mutableStateOf<NewsArticle?>(null) }
 
     suspend fun load(force: Boolean) {
         if (refreshing) return
@@ -68,11 +70,7 @@ fun NewsroomScreen(apiClient: ApiClient) {
 
     LaunchedEffect(apiClient) { load(force = false) }
 
-    val opened = openedArticle
-    if (opened != null) {
-        ArticleDetailScreen(opened, apiClient, onBack = { openedArticle = null })
-        return
-    }
+    ReportPage("feed")
 
     val snapshot = feed
     val categories = remember(snapshot) {
@@ -103,7 +101,7 @@ fun NewsroomScreen(apiClient: ApiClient) {
                 LoadingIndicator()
             }
         } else {
-            PullToRefreshBox(
+            RefreshContent(
                 isRefreshing = refreshing,
                 onRefresh = { scope.launch { load(force = true) } },
                 modifier = Modifier.fillMaxSize().padding(padding)
@@ -165,14 +163,14 @@ fun NewsroomScreen(apiClient: ApiClient) {
                         item { NewsSectionTitle("精选") }
                         items(featured, key = { "featured:" + it.id }) { article ->
                             NewsroomCard(article, isLargeFeatured = article.id == featured.first().id) {
-                                openedArticle = article
+                                onOpenArticle(article, it)
                             }
                         }
                     }
                     if (recent.isNotEmpty()) {
                         item { NewsSectionTitle("最新文章") }
                         items(recent, key = { "recent:" + it.id }) { article ->
-                            NewsroomCard(article, isLargeFeatured = false) { openedArticle = article }
+                            NewsroomCard(article, isLargeFeatured = false) { onOpenArticle(article, it) }
                         }
                     }
                 }

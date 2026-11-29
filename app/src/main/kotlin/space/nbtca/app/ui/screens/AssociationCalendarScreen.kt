@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import space.nbtca.app.ui.components.RefreshableList
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.CircularProgressIndicator
+import space.nbtca.app.ui.components.OfflineBanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,12 +65,22 @@ fun AssociationCalendarScreen(
     var data by remember { mutableStateOf(calendar) }
     var isLoading by remember { mutableStateOf(calendar == null) }
 
-    LaunchedEffect(calendar) {
-        if (calendar == null) {
-            isLoading = true
-            data = apiClient.getAssociationCalendar().getOrNull()
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load(forceRefresh: Boolean) {
+        isLoading = true
+        try {
+            error = null
+            apiClient.getAssociationCalendar(forceRefresh)
+                .onSuccess { data = it }
+                .onFailure { error = it.message ?: "活动日历加载失败" }
+        } finally {
             isLoading = false
         }
+    }
+    LaunchedEffect(calendar) {
+        if (calendar == null) load(false) else data = calendar
     }
 
     BackHandler { onBack() }
@@ -87,50 +99,50 @@ fun AssociationCalendarScreen(
             )
         }
     ) { padding ->
-        when {
-            isLoading -> Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-            data?.events.isNullOrEmpty() -> Column(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    Icons.Default.Event,
-                    contentDescription = null,
-                    modifier = Modifier.size(52.dp),
-                    tint = AppThemeColors.textSecondary
-                )
-                Text(
-                    "近期暂无公开活动安排",
-                    modifier = Modifier.padding(top = 12.dp),
-                    color = AppThemeColors.textSecondary
-                )
-            }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                data?.name?.takeIf { it.isNotBlank() }?.let { name ->
-                    item {
-                        Text(
-                            text = name,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            fontSize = 13.sp,
-                            color = AppThemeColors.textSecondary
-                        )
-                    }
+        RefreshableList(
+            isRefreshing = isLoading,
+            onRefresh = { scope.launch { load(true) } },
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            error?.let { message -> item { OfflineBanner(message) } }
+            if (data?.events.isNullOrEmpty() && !isLoading && error == null) item {
+                Column(
+                    modifier = Modifier.fillParentMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Default.Event,
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                        tint = AppThemeColors.textSecondary
+                    )
+                    Text(
+                        "近期暂无公开活动安排",
+                        modifier = Modifier.padding(top = 12.dp),
+                        color = AppThemeColors.textSecondary
+                    )
                 }
-                // ics 的周期性活动会产生多条相同 UID，key 必须带下标，否则 Compose 会
-                // 抛 "Key ... was already used" 直接崩溃；占位日程（「新建日程」）直接隐藏。
-                itemsIndexed(
-                    data?.events.orEmpty().withoutPlaceholders(),
-                    key = { index, event -> "${event.id}#$index" }
-                ) { _, event ->
-                    EventCard(event) {
-                        if (event.url.isNotBlank()) openUrl(context, event.url)
-                    }
+            }
+            data?.name?.takeIf { it.isNotBlank() }?.let { name ->
+                item {
+                    Text(
+                        text = name,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        fontSize = 13.sp,
+                        color = AppThemeColors.textSecondary
+                    )
+                }
+            }
+            // ics 的周期性活动会产生多条相同 UID，key 必须带下标，否则 Compose 会
+            // 抛 "Key ... was already used" 直接崩溃；占位日程（「新建日程」）直接隐藏。
+            itemsIndexed(
+                data?.events.orEmpty().withoutPlaceholders(),
+                key = { index, event -> "${event.id}#$index" }
+            ) { _, event ->
+                EventCard(event) {
+                    if (event.url.isNotBlank()) openUrl(context, event.url)
                 }
             }
         }

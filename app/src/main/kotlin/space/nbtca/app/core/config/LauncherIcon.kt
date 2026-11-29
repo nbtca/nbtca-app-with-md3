@@ -14,7 +14,7 @@ internal enum class LauncherIcon(
 ) {
     Modern("MD3风", R.mipmap.ic_launcher, "ModernLauncher"),
     Classic("经典图标", R.mipmap.ic_launcher_classic, "ClassicLauncher"),
-    Frog("可爱小奶娃", R.mipmap.ic_launcher_frog, "FrogLauncher");
+    Frog("可爱小奶蛙", R.mipmap.ic_launcher_frog, "FrogLauncher");
 
     private fun component(context: Context) = ComponentName(context.packageName, "${context.packageName}.$alias")
 

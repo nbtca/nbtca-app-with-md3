@@ -1,8 +1,10 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshableList
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,17 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,7 +45,8 @@ import kotlinx.coroutines.launch
 import space.nbtca.app.core.model.NewsArticle
 import space.nbtca.app.core.network.ApiClient
 import space.nbtca.app.ui.components.CoverImage
-import space.nbtca.app.ui.components.MarkdownText
+import space.nbtca.app.ui.components.articleMarkdown
+import space.nbtca.app.ui.components.rememberMarkdownBlocks
 import space.nbtca.app.ui.components.OfflineBanner
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -54,6 +54,7 @@ import space.nbtca.app.ui.components.OfflineBanner
 fun ArticleDetailScreen(
     initialArticle: NewsArticle,
     apiClient: ApiClient,
+    expanded: Boolean,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -64,12 +65,17 @@ fun ArticleDetailScreen(
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun loadArticle() {
+    val body = remember(article) {
+        article.contentMarkdown?.removePrefix("${article.category}${article.published}\n\n") ?: article.summary
+    }
+    val blocks = rememberMarkdownBlocks(body, article.title)
+
+    fun loadArticle(forceRefresh: Boolean = false) {
         if (article.id.isEmpty() || isLoading) return
         isLoading = true
         error = null
         scope.launch {
-            apiClient.getArticle(article.id).fold(
+            apiClient.getArticle(article.id, forceRefresh).fold(
                 onSuccess = { article = it },
                 onFailure = { error = it.message }
             )
@@ -90,9 +96,6 @@ fun ArticleDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { loadArticle() }, enabled = !isLoading) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新正文")
-                    }
                     IconButton(
                         onClick = { openUrl(context, article.articleUrl) },
                         enabled = article.articleUrl.isNotBlank()
@@ -103,24 +106,20 @@ fun ArticleDetailScreen(
             )
         }
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (isLoading) {
-                item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp)) }
-            }
-            if (article.coverUrl.isNotEmpty()) {
-                item {
-                    CoverImage(
-                        url = article.coverUrl,
-                        category = article.category,
-                        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                            .aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large),
-                        labelSize = 24
-                    )
+        SelectionContainer {
+            RefreshableList(isLoading, { loadArticle(forceRefresh = true) }, Modifier.fillMaxSize().padding(padding)) {
+                if (article.coverUrl.isNotEmpty()) {
+                    item {
+                        CoverImage(
+                            url = article.coverUrl,
+                            category = article.category,
+                            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                                .aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large),
+                            labelSize = 24
+                        )
+                    }
                 }
-            }
-            item {
-                // SelectionContainer：长按即可选中/复制正文与标题。
-                androidx.compose.foundation.text.selection.SelectionContainer {
+                item {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -159,13 +158,10 @@ fun ArticleDetailScreen(
                         }
                         error?.let { OfflineBanner(message = it) }
                         HorizontalDivider()
-                        val body = article.contentMarkdown
-                            ?.removePrefix("${article.category}${article.published}\n\n")
-                            ?: article.summary
-                        if (body.isNotBlank()) MarkdownText(body, skipLeadingTitle = article.title)
-                        Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
+                if (expanded) articleMarkdown(blocks)
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }

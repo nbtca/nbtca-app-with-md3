@@ -104,15 +104,15 @@ class ApiClient(
 
     suspend fun getNewsFeed(force: Boolean = false): NewsFeedResult = newsRepository.getFeed(force)
 
-    suspend fun getArticle(id: String): Result<NewsArticle> = newsRepository.getArticle(id)
+    suspend fun getArticle(id: String, forceRefresh: Boolean = false): Result<NewsArticle> = newsRepository.getArticle(id, forceRefresh)
 
-    suspend fun getAssociationCalendar(): Result<AssociationCalendar> =
-        calendarRepository.getAssociationCalendar()
+    suspend fun getAssociationCalendar(forceRefresh: Boolean = false): Result<AssociationCalendar> =
+        calendarRepository.getAssociationCalendar(forceRefresh)
 
     /** 校历：当前教学周与总周数（用于课表按周翻页）。 */
     suspend fun getSchoolWeek() = calendarRepository.getSchoolWeek()
 
-    suspend fun getServiceStatus(): ServiceStatus = statusRepository.get()
+    suspend fun getServiceStatus(forceRefresh: Boolean = false): ServiceStatus = statusRepository.get(forceRefresh)
 
     // ==========================================================
     // 维修工单（Saturday 直连）

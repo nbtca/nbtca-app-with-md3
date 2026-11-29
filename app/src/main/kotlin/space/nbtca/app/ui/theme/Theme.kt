@@ -8,6 +8,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.Density
 import space.nbtca.app.core.config.AppearanceSettings
 
 val LocalIsDark = staticCompositionLocalOf { false }
+internal val LocalWrapBlogCode = compositionLocalOf { false }
 
 internal val supportsWallpaperColors: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -44,7 +46,8 @@ fun NbtcaTheme(
             appearance.palette.colorScheme(darkTheme)
         }
     }
-    CompositionLocalProvider(LocalIsDark provides darkTheme, LocalDensity provides density) {
+    CompositionLocalProvider(LocalIsDark provides darkTheme, LocalDensity provides density,
+        LocalWrapBlogCode provides appearance.wrapBlogCode) {
         MaterialExpressiveTheme(colorScheme = colors, content = content)
     }
 }

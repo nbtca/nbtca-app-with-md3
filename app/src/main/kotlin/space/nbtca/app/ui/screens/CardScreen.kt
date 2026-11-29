@@ -1,12 +1,13 @@
 package space.nbtca.app.ui.screens
 
+import space.nbtca.app.ui.components.RefreshableList
+import space.nbtca.app.ui.navigation.ReportPage
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +73,19 @@ fun CardScreen() {
         notice = null
         usingCachedCopy = false
     }
+    val page = when {
+        login -> "login"
+        editing -> "edit"
+        else -> path
+    }
+    val depth = if (login || editing || path.startsWith("/e/") || path.startsWith("/members/")) 1 else 0
+    val order = when (path.removePrefix("/").substringBefore('/')) {
+        "members" -> 2
+        "e" -> 1
+        else -> 0
+    }
+    ReportPage(page, depth, order)
+
     if (login) {
         CardLoginScreen(onClose = { login = false }, onLoggedIn = { login = false; refreshPage() })
         return
@@ -149,9 +163,6 @@ fun CardScreen() {
                     }
                 },
                 actions = {
-                    IconButton(onClick = ::refreshPage, enabled = !loading && !submitting) {
-                        Icon(Icons.Default.Refresh, "刷新 Card")
-                    }
                     Box {
                         IconButton(onClick = { menu = true }, enabled = !submitting) { Icon(Icons.Default.MoreVert, "Card 菜单") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -180,12 +191,12 @@ fun CardScreen() {
             }
         }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (loading && doc == null) item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
-                }
-            }
+        RefreshableList(
+            isRefreshing = loading,
+            onRefresh = { if (!submitting) refreshPage() },
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
             error?.let { failure ->
                 item {
                     val authorizationRequired = failure is CardLoginRequired

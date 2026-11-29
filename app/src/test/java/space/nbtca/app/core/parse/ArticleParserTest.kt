@@ -12,6 +12,14 @@ import space.nbtca.app.ui.components.parseMarkdownBlocks
 
 class ArticleParserTest {
     @Test
+    fun codeBlockRetainsLiteralMarkdownAndIndentationForCopying() {
+        val code = "if (ready) {\n\twrite(\"[![logo](a)](b)\")  \n\n}"
+        val markdown = "正文\n\n```kotlin\n$code\n```\n\n下一段"
+        assertEquals(listOf(MdBlock.Paragraph("正文"), MdBlock.Code(code), MdBlock.Paragraph("下一段")),
+            parseMarkdownBlocks(markdown))
+    }
+
+    @Test
     fun guideTableKeepsColumnsAndInlineFormattingThroughBothParsers() {
         val html = """<article><h4>3.4.1 聊天</h4><table><tr><th>功能</th><th>作用</th></tr>
             <tr><td>回车键</td><td>按 <code>Enter</code> 发送 A|B</td></tr>
