@@ -73,18 +73,15 @@ fun CardScreen() {
         notice = null
         usingCachedCopy = false
     }
+    val detail = path.startsWith("/e/") || path.startsWith("/members/")
+    // The three tabs share a single scaffold; only its detail screens change the global route.
     val page = when {
         login -> "login"
         editing -> "edit"
-        else -> path
+        detail -> path
+        else -> "card"
     }
-    val depth = if (login || editing || path.startsWith("/e/") || path.startsWith("/members/")) 1 else 0
-    val order = when (path.removePrefix("/").substringBefore('/')) {
-        "members" -> 2
-        "e" -> 1
-        else -> 0
-    }
-    ReportPage(page, depth, order)
+    ReportPage(page, depth = if (page == "card") 0 else 1)
 
     if (login) {
         CardLoginScreen(onClose = { login = false }, onLoggedIn = { login = false; refreshPage() })
@@ -119,7 +116,6 @@ fun CardScreen() {
             refresh++
         }
     }
-    val detail = path.startsWith("/e/") || path.startsWith("/members/")
     val sections = listOf("/me" to "我的卡片", "/e" to "活动券", "/members" to "社员墙")
     val activeSection = sections.indexOfFirst { (route, _) -> path == route || path.startsWith("$route/") }
     fun navigateUp() = navigate(if (path.startsWith("/members/")) "/members" else eventBackPath)
