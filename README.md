@@ -7,7 +7,7 @@
 - 在「我的 → 外观 → 桌面图标」可选择默认的「MD3风」或经典 NBTCA 会徽。
 - 应用 ID 为 `space.nbtca.app.md3`，可与官方包并存，两者各自保存登录和缓存。
 - 登录使用上游提供的 Logto、Card 授权页和教务会话，业务页面在 Compose 中呈现。
-- NBTCA 和 Card 登录页在支持 WebAuthn 的系统 WebView 中启用应用级通行密钥。认证域名 `auth.app.nbtca.space` 的 `/.well-known/assetlinks.json` 需用 `delegate_permission/common.handle_all_urls` 关联 `space.nbtca.app.md3` 和实际用于签名 APK 的证书 SHA-256 指纹。Logto 的「登录体验」还需启用密码钥匙登录。暂时无法用通行密钥时，可在登录页右上角查看其他验证方式。
+- NBTCA 账号支持在 App 登录页点「通过通行密钥继续」，使用系统 WebView 调起 Android 凭据选择器。Logto 需启用通行密钥登录。认证域名 `auth.app.nbtca.space` 的 `/.well-known/assetlinks.json` 通过 `delegate_permission/common.get_login_creds` 声明网站与正式 APK 共享凭据，列出网站自身以及包名 `space.nbtca.app.md3` 和发布签名 SHA-256。Card 登录页也在支持 WebAuthn 的 WebView 中启用应用级通行密钥。
 - 使用 GitHub 通行密钥登录 NBTCA 账号时，从登录页右上角进入系统浏览器的 Auth Tab。为了让浏览器安全返回 App，`https://nbtca.space/.well-known/assetlinks.json` 也需关联当前 APK 的包名与签名证书。
 
 ---

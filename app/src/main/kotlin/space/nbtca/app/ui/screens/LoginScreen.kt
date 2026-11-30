@@ -149,11 +149,13 @@ fun LoginScreen(
     }
     // 记录 WebView 实例，退出时显式销毁：否则每次打开登录都会留下一个存活的 WebView 渲染进程。
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+    val cancelPasskey = remember { mutableStateOf<() -> Unit>({}) }
 
     BackHandler { onClose() }
 
     DisposableEffect(Unit) {
         onDispose {
+            cancelPasskey.value()
             webViewHolder[0]?.let { view ->
                 view.stopLoading()
                 view.destroy()
@@ -287,9 +289,10 @@ fun LoginScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                        enableAppPasskeys()
+                        cancelPasskey.value = configureLogtoPasskeys(scope)
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                cancelPasskey.value()
                                 super.onPageStarted(view, url, favicon)
                                 isLoading = true
                             }

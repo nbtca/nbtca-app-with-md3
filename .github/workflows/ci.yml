@@ -30,6 +30,9 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      - name: Test in-app passkey requests
+        run: node --test scripts/logto-passkey.test.mjs
+
       - name: Run Build & Assemble APK
         run: ./gradlew assembleDebug --stacktrace
 
