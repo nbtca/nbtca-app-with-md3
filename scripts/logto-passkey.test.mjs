@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 const script = readFileSync(new URL('../app/src/main/assets/logto-passkey.js', import.meta.url), 'utf8');
 
-function loginPage(get) {
+function loginPage(get, channel) {
     const page = new EventTarget();
     const statuses = [];
     let deadline;
@@ -13,15 +14,35 @@ function loginPage(get) {
         window: page,
         navigator: { credentials: { get } },
         PublicKeyCredential: { isConditionalMediationAvailable: async () => true },
-        AbortController, DOMException,
+        AbortController, DOMException, atob, btoa, crypto: webcrypto,
         setTimeout: callback => { deadline = callback; return 1; },
         clearTimeout: () => { deadline = undefined; }
     };
-    Object.assign(page, { top: page, PublicKeyCredential: context.PublicKeyCredential,
+    Object.assign(page, { top: page, PublicKeyCredential: context.PublicKeyCredential, NbtcaCredential: channel,
         NbtcaPasskeyStatus: { postMessage: status => statuses.push(status) } });
     vm.runInNewContext(script, context);
     return { ...context, statuses, expire: () => deadline() };
 }
+
+test('native selection preserves the signed bytes and the Logto challenge', async () => {
+    const packets = [];
+    const channel = { postMessage: message => packets.push(JSON.parse(message)) };
+    const page = loginPage(() => assert.fail('unexpected WebView request'), channel);
+    const get = page.navigator.credentials.get({ publicKey: {
+        rpId: 'auth.app.nbtca.space', challenge: new Uint8Array([255, 251]),
+        allowCredentials: [{ type: 'public-key', id: new Uint8Array([1, 2]) }]
+    } });
+    const [packet] = packets;
+    assert.equal(packet.options.challenge, '__s');
+    assert.equal(packet.options.allowCredentials[0].id, 'AQI');
+    const response = { id: 'AQI', rawId: 'AQI', type: 'public-key',
+        response: { signature: '__s', authenticatorData: 'Aw', clientDataJSON: 'BA', userHandle: null } };
+    channel.onmessage({ data: JSON.stringify({ id: packet.id, response: JSON.stringify(response) }) });
+    const credential = await get;
+    assert.deepEqual([...new Uint8Array(credential.response.signature)], [255, 251]);
+    assert.deepEqual([...new Uint8Array(credential.response.clientDataJSON)], [4]);
+    assert.equal(credential.response.userHandle, null);
+});
 
 test('manual sign-in forwards the original public-key options and returns the platform credential', async () => {
     const credential = {};
