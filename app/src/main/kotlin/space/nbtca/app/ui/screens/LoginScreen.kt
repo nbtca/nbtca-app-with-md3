@@ -287,7 +287,7 @@ fun LoginScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                        enableAppPasskeys()
+                        configureLogtoPasskeys()
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
