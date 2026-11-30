@@ -46,6 +46,9 @@ class DiskCache(directory: File) {
         }
     }
 
+    @Synchronized
+    fun clear() = clearCacheFiles(root)
+
     fun remove(key: String) {
         runCatching { fileFor(key).delete() }
     }
@@ -55,5 +58,11 @@ class DiskCache(directory: File) {
             .digest(key.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         return File(root, digest + ".json")
+    }
+}
+
+internal fun clearCacheFiles(directory: File) {
+    Files.newDirectoryStream(directory.toPath()).use { entries ->
+        entries.forEach { Files.deleteIfExists(it) }
     }
 }

@@ -48,6 +48,10 @@ class NewsRepository(
     @Volatile
     private var memoryAt = 0L
 
+    suspend fun clearMemory() = mutex.withLock {
+        memory = null
+    }
+
     suspend fun getFeed(force: Boolean = false): NewsFeedResult = withContext(Dispatchers.IO) {
         mutex.withLock {
             val now = System.currentTimeMillis()

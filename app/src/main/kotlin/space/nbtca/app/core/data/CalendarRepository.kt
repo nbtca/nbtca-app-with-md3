@@ -41,6 +41,11 @@ class CalendarRepository(
     @Volatile
     private var eventsMemoryAt = 0L
 
+    suspend fun clearMemory() = mutex.withLock {
+        weekMemory = null
+        eventsMemory = null
+    }
+
     suspend fun getSchoolWeek(): SchoolWeek? = withContext(Dispatchers.IO) {
         mutex.withLock {
             val now = System.currentTimeMillis()

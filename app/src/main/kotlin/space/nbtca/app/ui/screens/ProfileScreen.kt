@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -80,6 +81,7 @@ fun ProfileScreen(
     authManager: AuthManager,
     academicStore: space.nbtca.app.core.academic.AcademicStore,
     appearance: AppearanceSettings,
+    onClearCache: suspend () -> Unit,
     onAppearanceChange: (AppearanceSettings) -> Unit
 ) {
     val context = LocalContext.current
@@ -92,6 +94,8 @@ fun ProfileScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var showAcademicDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var clearingCache by remember { mutableStateOf(false) }
+    var cacheMessage by remember { mutableStateOf<String?>(null) }
     val appVersion = space.nbtca.app.BuildConfig.VERSION_NAME
     val updateScope = androidx.compose.runtime.rememberCoroutineScope()
     // 学号可能被外部修改，用状态跟踪以便对话框关闭后立即刷新展示
@@ -253,6 +257,29 @@ fun ProfileScreen(
                     ) { showUpdateDialog = true }
                     HorizontalDivider(modifier = Modifier.padding(start = 56.dp), color = AppThemeColors.divider)
                     SettingRow(
+                        icon = Icons.Default.DeleteOutline,
+                        title = "清除缓存",
+                        subtitle = if (clearingCache) "正在清理…" else cacheMessage ?: "清理图片、页面和网络缓存，保留账号与课表",
+                        enabled = !clearingCache
+                    ) {
+                        if (!clearingCache) {
+                            clearingCache = true
+                            updateScope.launch {
+                                try {
+                                    onClearCache()
+                                    cacheMessage = "缓存已清除"
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    cacheMessage = "部分缓存未能清除，点按重试"
+                                } finally {
+                                    clearingCache = false
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp), color = AppThemeColors.divider)
+                    SettingRow(
                         icon = Icons.Default.School,
                         title = "教务系统账号",
                         subtitle = buildString {
@@ -403,13 +430,14 @@ private fun SettingRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String? = null,
+    enabled: Boolean = true,
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
+            .then(if (onClick == null) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick)),
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { label -> { Text(label) } },
         leadingContent = { Icon(icon, contentDescription = null) },

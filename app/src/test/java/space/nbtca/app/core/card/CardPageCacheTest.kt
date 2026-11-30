@@ -18,6 +18,20 @@ class CardPageCacheTest {
     private var requests = 0
     private var response: (String, Map<String, String>?) -> Document = { path, _ -> profile("卡片", path) }
 
+    @Test fun manualClearDropsLiveAndPersistedPagesAndAllowsCachingAgain() = runBlocking {
+        val repo = repository()
+        repo.load("/me")
+        repo.clearPages()
+        response = { _, _ -> throw IOException("offline") }
+        assertTrue(runCatching { repo.load("/me") }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { repository().load("/me") }.exceptionOrNull() is IOException)
+
+        response = { path, _ -> profile("fresh", path) }
+        repo.load("/me")
+        response = { _, _ -> throw IOException("offline") }
+        assertEquals("fresh", repository().load("/me").document.selectFirst(".card")?.text())
+    }
+
     @Test fun reusesFreshPageAfterRestartAndBypassesItOnManualRefresh() = runBlocking {
         repository().load("/me")
         val reopened = repository()

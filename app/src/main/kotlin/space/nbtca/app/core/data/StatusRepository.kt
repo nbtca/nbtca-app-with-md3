@@ -31,6 +31,10 @@ class StatusRepository(
     @Volatile
     private var memoryAt = 0L
 
+    suspend fun clearMemory() = mutex.withLock {
+        memory = null
+    }
+
     suspend fun get(forceRefresh: Boolean = false): ServiceStatus = withContext(Dispatchers.IO) {
         mutex.withLock {
             val now = System.currentTimeMillis()

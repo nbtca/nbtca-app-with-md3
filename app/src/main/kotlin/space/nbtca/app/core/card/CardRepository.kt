@@ -28,6 +28,13 @@ internal class CardRepository(
     private val mutex = Mutex()
     private var snapshot: PageSnapshot? = null
 
+    suspend fun clearPages() = mutex.withLock {
+        snapshot = null
+        cache.clear()
+        legacyCache?.clear()
+        Unit
+    }
+
     suspend fun load(
         path: String,
         forceRefresh: Boolean = false,

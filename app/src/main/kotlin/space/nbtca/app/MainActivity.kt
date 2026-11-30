@@ -1,6 +1,11 @@
 package space.nbtca.app
 
 import android.os.Bundle
+import coil.imageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import space.nbtca.app.core.card.CardImages
+import space.nbtca.app.core.card.CardRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -29,6 +34,7 @@ import space.nbtca.app.ui.navigation.MainScreen
 import space.nbtca.app.ui.theme.NbtcaTheme
 
 class MainActivity : ComponentActivity() {
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -38,11 +44,14 @@ class MainActivity : ComponentActivity() {
         val http = NbtcaHttp.client(this)
         val cache = DiskCache(this)
         val coverStore = CoverStore(this)
+        val news = NewsRepository(http, cache, coverStore)
+        val calendar = CalendarRepository(http, cache)
+        val status = StatusRepository(http, cache)
         val apiClient = ApiClient(
             authManager = authManager,
-            newsRepository = NewsRepository(http, cache, coverStore),
-            calendarRepository = CalendarRepository(http, cache),
-            statusRepository = StatusRepository(http, cache)
+            newsRepository = news,
+            calendarRepository = calendar,
+            statusRepository = status
         )
 
         setContent {
@@ -70,6 +79,20 @@ class MainActivity : ComponentActivity() {
                         authManager = authManager,
                         apiClient = apiClient,
                         appearance = appearance,
+                        onClearCache = {
+                            withContext(Dispatchers.IO) {
+                                news.clearMemory()
+                                calendar.clearMemory()
+                                status.clearMemory()
+                                cache.clear()
+                                coverStore.clear()
+                                http.cache?.evictAll()
+                                CardRepository.getInstance(applicationContext).clearPages()
+                                CardImages.clear(applicationContext)
+                                imageLoader.memoryCache?.clear()
+                                imageLoader.diskCache?.clear()
+                            }
+                        },
                         onAppearanceChange = { settings ->
                             appearance = settings
                             appSettings.appearance = settings

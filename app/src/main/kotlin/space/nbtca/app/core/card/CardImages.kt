@@ -32,7 +32,12 @@ object CardImages {
             listener(onSuccess={_,result -> android.util.Log.d("CardImageCache", result.dataSource.name) })
         }.build()
     }
-    fun clear() { shared?.memoryCache?.clear(); shared?.diskCache?.clear() }
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clear(context: Context? = null) {
+        val images = context?.let(::loader) ?: shared ?: return
+        images.memoryCache?.clear()
+        images.diskCache?.clear()
+    }
     fun thumbnail(path: String): String {
         if(!path.startsWith("/media/members/") || path.contains(".thumb.")) return path
         val dot=path.lastIndexOf('.')

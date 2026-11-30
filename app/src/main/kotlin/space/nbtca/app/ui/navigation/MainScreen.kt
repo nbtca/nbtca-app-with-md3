@@ -78,6 +78,7 @@ fun MainScreen(
     authManager: AuthManager,
     apiClient: ApiClient,
     appearance: AppearanceSettings,
+    onClearCache: suspend () -> Unit,
     onAppearanceChange: (AppearanceSettings) -> Unit
 ) {
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -156,6 +157,7 @@ fun MainScreen(
                                     authManager = authManager,
                                     academicStore = academicStore,
                                     appearance = appearance,
+                                    onClearCache = onClearCache,
                                     onAppearanceChange = onAppearanceChange
                                 )
                             }

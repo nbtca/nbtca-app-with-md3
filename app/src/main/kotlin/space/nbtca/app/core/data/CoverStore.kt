@@ -16,7 +16,11 @@ import java.util.Base64
 class CoverStore(context: Context) {
     private val root = File(context.applicationContext.filesDir, "nbtca-covers").apply { mkdirs() }
 
+    @Synchronized
+    fun clear() = clearCacheFiles(root)
+
     /** data URI 落盘为图片文件；普通 URL 原样返回。失败返回空串。 */
+    @Synchronized
     fun materialize(articleId: String, raw: String): String {
         val value = raw.trim()
         if (value.isEmpty()) return ""
