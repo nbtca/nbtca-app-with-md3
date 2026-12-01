@@ -52,6 +52,22 @@ class AcademicStoreTest {
         assertTrue(store.loadSnapshots().isEmpty())
     }
 
+    @Test fun widgetRefreshReadsOnlyTheCurrentOwnersDataAfterEveryChange() {
+        val seen = mutableListOf<List<AcademicSnapshot>>()
+        lateinit var store: AcademicStore
+        store = AcademicStore(MemoryPreferences()) { seen.add(store.loadSnapshots()) }
+
+        store.saveSnapshot(alice)
+        store.saveWebSession("alice")
+        store.saveWebSession("bob")
+        store.saveSnapshot(bob)
+        store.clearCredentials()
+        store.saveWebSession("alice")
+        store.clearAll()
+
+        assertEquals(listOf(listOf(alice), emptyList(), listOf(bob), emptyList(), listOf(alice), emptyList()), seen)
+    }
+
     @Test fun webSyncRequiresAnIdentifiedStudentEvenForArrayTimetables() {
         val withoutIdentity = """{"tt":"[]","exams":[],"grades":[]}"""
         assertThrows(AcademicException::class.java) { AcademicWebSync.parse(withoutIdentity, term) }
@@ -76,10 +92,11 @@ class AcademicStoreTest {
 
         override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
             private val changes = mutableMapOf<String, String?>()
+            private var clearFirst = false
 
             override fun putString(key: String, value: String?) = apply { changes[key] = value }
             override fun remove(key: String) = putString(key, null)
-            override fun clear(): SharedPreferences.Editor = error("Unused")
+            override fun clear(): SharedPreferences.Editor = apply { clearFirst = true }
             override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = error("Unused")
             override fun putInt(key: String, value: Int): SharedPreferences.Editor = error("Unused")
             override fun putLong(key: String, value: Long): SharedPreferences.Editor = error("Unused")
@@ -87,6 +104,7 @@ class AcademicStoreTest {
             override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = error("Unused")
 
             override fun apply() {
+                if (clearFirst) values.clear()
                 changes.forEach { (key, value) ->
                     if (value == null) values.remove(key) else values[key] = value
                 }

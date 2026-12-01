@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import space.nbtca.app.core.parse.SchoolWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -75,3 +76,20 @@ internal fun timetableCurrentWeek(today: LocalDate, firstMonday: LocalDate?, tot
     firstMonday?.takeUnless(today::isBefore)
         ?.let { (ChronoUnit.WEEKS.between(it, today) + 1).toInt() }
         ?.takeIf { it in 1..totalWeeks }
+
+internal fun AcademicSnapshot.calendarMonday(weekInfo: SchoolWeek?): LocalDate? =
+    weekInfo?.firstMonday(termLabel, term?.academicYear, term?.semester)
+
+internal fun AcademicSnapshot.weekCount(weekInfo: SchoolWeek?): Int = maxOf(
+    1,
+    if (calendarMonday(weekInfo) != null) weekInfo?.total ?: 0 else 0,
+    timetableDays.maxOfOrNull { it.week } ?: 0,
+    timetable.maxOfOrNull { it.weeks.maxOrNull() ?: 0 } ?: 0
+)
+
+internal fun AcademicSnapshot.currentWeek(today: LocalDate, weekInfo: SchoolWeek?): Int? {
+    val calendar = calendarMonday(weekInfo)
+    val firstMonday = timetableWeekOne(timetableDays, calendar) ?: calendar
+    return timetableDays.firstOrNull { it.date == today.toString() }?.week
+        ?: timetableCurrentWeek(today, firstMonday, weekCount(weekInfo))
+}

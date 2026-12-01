@@ -69,14 +69,17 @@ import space.nbtca.app.core.academic.AcademicSnapshot
 import space.nbtca.app.core.academic.AcademicStore
 import space.nbtca.app.core.academic.TimetableCourse
 import space.nbtca.app.core.academic.TimetablePeriod
-import space.nbtca.app.core.academic.timetableCurrentWeek
+import space.nbtca.app.core.academic.calendarMonday
+import space.nbtca.app.core.academic.currentWeek
+import space.nbtca.app.core.academic.weekCount
 import space.nbtca.app.core.academic.timetableWeekOne
 import space.nbtca.app.core.academic.toTimetableDate
+import space.nbtca.app.core.academic.academicToday
+import space.nbtca.app.core.academic.defaultSnapshot
 import space.nbtca.app.core.parse.SchoolWeek
 import space.nbtca.app.ui.components.ContentCard
 import space.nbtca.app.ui.theme.AppThemeColors
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val WEEKDAY_LABELS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -87,11 +90,12 @@ private fun AcademicScaffold(
     title: String,
     store: AcademicStore,
     onBack: () -> Unit,
+    initialTermKey: String? = null,
     preferredTerm: (List<AcademicSnapshot>) -> AcademicSnapshot? = { it.firstOrNull() },
     content: @Composable (AcademicSnapshot) -> Unit
 ) {
     var snapshots by remember(store) { mutableStateOf(store.loadSnapshots()) }
-    var selectedTermKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTermKey by rememberSaveable { mutableStateOf(initialTermKey) }
     var termMenu by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -196,23 +200,6 @@ private fun AcademicScaffold(
 private val AcademicSnapshot.displayTerm: String
     get() = termLabel.ifBlank { "已同步学期" }
 
-private fun AcademicSnapshot.calendarMonday(weekInfo: SchoolWeek?): LocalDate? =
-    weekInfo?.firstMonday(termLabel, term?.academicYear, term?.semester)
-
-private fun AcademicSnapshot.weekCount(weekInfo: SchoolWeek?): Int = maxOf(
-    1,
-    if (calendarMonday(weekInfo) != null) weekInfo?.total ?: 0 else 0,
-    timetableDays.maxOfOrNull { it.week } ?: 0,
-    timetable.maxOfOrNull { it.weeks.maxOrNull() ?: 0 } ?: 0
-)
-
-private fun AcademicSnapshot.currentWeek(today: LocalDate, weekInfo: SchoolWeek?): Int? {
-    val calendar = calendarMonday(weekInfo)
-    val firstMonday = timetableWeekOne(timetableDays, calendar) ?: calendar
-    return timetableDays.firstOrNull { it.date == today.toString() }?.week
-        ?: timetableCurrentWeek(today, firstMonday, weekCount(weekInfo))
-}
-
 private fun formatSyncTime(epoch: Long): String {
     if (epoch <= 0L) return "-"
     val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
@@ -228,14 +215,15 @@ fun TimetableScreen(
     val scope = rememberCoroutineScope()
     var weekInfo by remember { mutableStateOf<SchoolWeek?>(null) }
     LaunchedEffect(Unit) { weekInfo = apiClient.getSchoolWeek() }
-    val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+    val today = academicToday()
 
     AcademicScaffold(
         title = "课表",
         store = store,
         onBack = onBack,
         preferredTerm = { snapshots ->
-            snapshots.firstOrNull { it.currentWeek(today, weekInfo) != null } ?: snapshots.firstOrNull()
+            val active = snapshots.filter { it.currentWeek(today, weekInfo) != null }
+            defaultSnapshot(active.ifEmpty { snapshots }, today)
         }
     ) { snapshot ->
         val courses = snapshot.timetable
@@ -554,8 +542,8 @@ private fun compressWeeks(weeks: List<Int>): String {
 }
 
 @Composable
-fun ExamsScreen(store: AcademicStore, onBack: () -> Unit) {
-    AcademicScaffold(title = "考试查询", store = store, onBack = onBack) { snapshot ->
+fun ExamsScreen(store: AcademicStore, initialTermKey: String? = null, onBack: () -> Unit) {
+    AcademicScaffold(title = "考试查询", store = store, onBack = onBack, initialTermKey = initialTermKey) { snapshot ->
         val exams = snapshot.exams
         if (exams.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {

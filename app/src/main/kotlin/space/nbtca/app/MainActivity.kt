@@ -1,5 +1,6 @@
 package space.nbtca.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -27,10 +28,21 @@ import space.nbtca.app.core.network.ApiClient
 import space.nbtca.app.core.network.NbtcaHttp
 import space.nbtca.app.ui.navigation.MainScreen
 import space.nbtca.app.ui.theme.NbtcaTheme
+import space.nbtca.app.widget.AcademicWidgetLink
+import space.nbtca.app.widget.AcademicWidgetProvider
 
 class MainActivity : ComponentActivity() {
+    private var widgetLink by mutableStateOf<AcademicWidgetLink?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetLink = AcademicWidgetLink.from(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) widgetLink = AcademicWidgetLink.from(intent)
         enableEdgeToEdge()
 
         val appSettings = AppSettings.getInstance(this)
@@ -41,7 +53,7 @@ class MainActivity : ComponentActivity() {
         val apiClient = ApiClient(
             authManager = authManager,
             newsRepository = NewsRepository(http, cache, coverStore),
-            calendarRepository = CalendarRepository(http, cache),
+            calendarRepository = CalendarRepository(http, cache) { AcademicWidgetProvider.requestUpdate(applicationContext) },
             statusRepository = StatusRepository(http, cache)
         )
 
@@ -70,6 +82,8 @@ class MainActivity : ComponentActivity() {
                         authManager = authManager,
                         apiClient = apiClient,
                         appearance = appearance,
+                        widgetLink = widgetLink,
+                        onWidgetLinkOpened = { widgetLink = null },
                         onAppearanceChange = { settings ->
                             appearance = settings
                             appSettings.appearance = settings

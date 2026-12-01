@@ -44,9 +44,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,10 +70,17 @@ import space.nbtca.app.core.util.htmlUnescape
 import space.nbtca.app.ui.theme.AppColors
 import space.nbtca.app.ui.theme.AppThemeColors
 import space.nbtca.app.ui.components.OfflineBanner
+import space.nbtca.app.widget.AcademicWidgetLink
+import space.nbtca.app.widget.WidgetTimingSetting
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academic.AcademicStore) {
+internal fun ToolsScreen(
+    apiClient: ApiClient,
+    academicStore: space.nbtca.app.core.academic.AcademicStore,
+    widgetLink: AcademicWidgetLink?,
+    onWidgetLinkOpened: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -79,8 +89,21 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
     var isLoading by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
     var monitorExpanded by remember { mutableStateOf(false) }
-    var academicPage by remember { mutableStateOf<String?>(null) }
+    var academicPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var examTermKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var widgetVisit by rememberSaveable { mutableIntStateOf(0) }
     var showDormitory by remember { mutableStateOf(false) }
+
+    LaunchedEffect(widgetLink) {
+        if (widgetLink != null) {
+            showCalendar = false
+            showDormitory = false
+            academicPage = widgetLink.page
+            examTermKey = widgetLink.termKey
+            widgetVisit++
+            onWidgetLinkOpened()
+        }
+    }
 
     fun load(forceRefresh: Boolean = false) {
         if (isLoading) return
@@ -119,11 +142,13 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
 
     when (academicPage) {
         "timetable" -> {
-            TimetableScreen(apiClient, academicStore, onBack = { academicPage = null })
+            key(widgetVisit) { TimetableScreen(apiClient, academicStore, onBack = { academicPage = null }) }
             return
         }
         "exams" -> {
-            ExamsScreen(academicStore, onBack = { academicPage = null })
+            key(widgetVisit) {
+                ExamsScreen(academicStore, initialTermKey = examTermKey, onBack = { academicPage = null })
+            }
             return
         }
         "grades" -> {
@@ -188,11 +213,13 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
             }
 
             item {
-                Text(
-                    "教务",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.titleMediumEmphasized
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("教务", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
+                    WidgetTimingSetting()
+                }
             }
 
             item {
@@ -215,7 +242,10 @@ fun ToolsScreen(apiClient: ApiClient, academicStore: space.nbtca.app.core.academ
                         iconColor = colors.onPrimaryContainer,
                         title = "考试",
                         subtitle = "时间与考场"
-                    ) { academicPage = "exams" }
+                    ) {
+                        examTermKey = null
+                        academicPage = "exams"
+                    }
                     ToolEntry(
                         modifier = Modifier.weight(1f),
                         icon = Icons.Default.Assessment,

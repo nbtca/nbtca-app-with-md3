@@ -16,6 +16,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import space.nbtca.app.widget.AcademicWidgetProvider
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,7 +28,10 @@ import kotlin.coroutines.resume
  * 教务数据本地仓库：学号、密码（Keystore 加密）、课表/考试/成绩快照全部落盘，
  * 断网也能看。密码只用于自动重新登录教务系统。
  */
-class AcademicStore internal constructor(private val prefs: SharedPreferences) {
+class AcademicStore internal constructor(
+    private val prefs: SharedPreferences,
+    private val onAcademicDataChanged: () -> Unit = {}
+) {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
 
@@ -72,11 +76,14 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
             .putString(KEY_SNAPSHOTS, json.encodeToString(listOf(snapshot) + retained))
             .remove(KEY_SNAPSHOT)
             .apply()
+        onAcademicDataChanged()
     }
 
     @Synchronized
     internal fun saveWebSession(studentId: String) {
+        val ownerChanged = this.studentId != studentId
         prefs.edit().putVerifiedIdentity(studentId).apply()
+        if (ownerChanged) onAcademicDataChanged()
     }
 
     private fun SharedPreferences.Editor.putVerifiedIdentity(studentId: String): SharedPreferences.Editor {
@@ -95,6 +102,7 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
             .remove(KEY_PASSWORD)
             .remove(KEY_LEGACY_COOKIES)
             .apply()
+        onAcademicDataChanged()
     }
 
     suspend fun signOut() = withContext(NonCancellable + Dispatchers.Main) {
@@ -150,7 +158,11 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
         manager.flush()
     }
 
-    fun clearAll() = prefs.edit().clear().apply()
+    @Synchronized
+    fun clearAll() {
+        prefs.edit().clear().apply()
+        onAcademicDataChanged()
+    }
 
     // ---------------- Keystore AES/GCM ----------------
 
@@ -206,9 +218,10 @@ class AcademicStore internal constructor(private val prefs: SharedPreferences) {
 
         fun getInstance(context: Context): AcademicStore =
             instance ?: synchronized(this) {
-                instance ?: AcademicStore(
-                    context.applicationContext.getSharedPreferences("academic_store", Context.MODE_PRIVATE)
-                ).also { instance = it }
+                val app = context.applicationContext
+                instance ?: AcademicStore(app.getSharedPreferences("academic_store", Context.MODE_PRIVATE)) {
+                    AcademicWidgetProvider.requestUpdate(app)
+                }.also { instance = it }
             }
     }
 }

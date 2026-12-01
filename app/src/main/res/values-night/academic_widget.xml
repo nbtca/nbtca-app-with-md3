@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="academic_widget_surface">#111318</color>
+    <color name="academic_widget_container">#1E2025</color>
+    <color name="academic_widget_accent_container">#284677</color>
+    <color name="academic_widget_primary">#ABC7FF</color>
+    <color name="academic_widget_text">#E2E2E9</color>
+    <color name="academic_widget_secondary_text">#C4C6D0</color>
+</resources>
