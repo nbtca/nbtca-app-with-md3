@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/academic_widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="48dp"
+    android:background="@drawable/academic_widget_row_background"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="7dp">
+
+    <TextView
+        android:id="@+id/academic_widget_row_time"
+        style="@style/AcademicWidgetInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:text="@string/academic_widget_preview_time"
+        android:textColor="@color/academic_widget_primary" />
+
+    <TextView
+        android:id="@+id/academic_widget_row_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:text="@string/academic_widget_preview_course"
+        android:textColor="@color/academic_widget_text"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/academic_widget_row_detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/academic_widget_preview_room"
+        android:textColor="@color/academic_widget_secondary_text"
+        android:textSize="14sp" />
+</LinearLayout>

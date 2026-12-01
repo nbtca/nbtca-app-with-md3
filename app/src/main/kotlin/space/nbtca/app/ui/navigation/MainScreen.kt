@@ -36,6 +36,7 @@ import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import space.nbtca.app.ui.screens.NewsroomScreen
 import space.nbtca.app.ui.screens.ProfileScreen
 import space.nbtca.app.ui.screens.RepairScreen
 import space.nbtca.app.ui.screens.ToolsScreen
+import space.nbtca.app.widget.AcademicWidgetLink
 
 private data class Destination(val label: String, val active: ImageVector, val inactive: ImageVector)
 
@@ -74,18 +76,26 @@ private val destinations = listOf(
 )
 
 @Composable
-fun MainScreen(
+internal fun MainScreen(
     authManager: AuthManager,
     apiClient: ApiClient,
     appearance: AppearanceSettings,
+    widgetLink: AcademicWidgetLink?,
+    onWidgetLinkOpened: () -> Unit,
     onAppearanceChange: (AppearanceSettings) -> Unit
 ) {
-    var index by rememberSaveable { mutableIntStateOf(0) }
+    var index by rememberSaveable { mutableIntStateOf(if (widgetLink == null) 0 else 2) }
     var article by remember { mutableStateOf<NewsArticle?>(null) }
     var cardBounds by remember { mutableStateOf(Rect.Zero) }
     val screenState = rememberSaveableStateHolder()
     val context = LocalContext.current
     val academicStore = remember(context) { AcademicStore.getInstance(context) }
+    LaunchedEffect(widgetLink) {
+        if (widgetLink != null) {
+            article = null
+            index = 2
+        }
+    }
 
     BoxWithConstraints(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -150,7 +160,7 @@ fun MainScreen(
                                     article = selected
                                 }
                                 1 -> RepairScreen(apiClient, authManager)
-                                2 -> ToolsScreen(apiClient, academicStore)
+                                2 -> ToolsScreen(apiClient, academicStore, widgetLink, onWidgetLinkOpened)
                                 3 -> CardScreen()
                                 else -> ProfileScreen(
                                     authManager = authManager,

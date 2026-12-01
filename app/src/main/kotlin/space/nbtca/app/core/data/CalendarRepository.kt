@@ -24,7 +24,8 @@ import java.time.format.DateTimeFormatter
  */
 class CalendarRepository(
     private val http: OkHttpClient,
-    private val cache: DiskCache
+    private val cache: DiskCache,
+    private val onSchoolWeekCached: () -> Unit = {}
 ) {
     private val china = ZoneId.of("Asia/Shanghai")
     private val mutex = Mutex()
@@ -57,12 +58,12 @@ class CalendarRepository(
                 val text = NbtcaHttp.getText(http, NbtcaEndpoints.SCHOOL_ICS, "text/calendar,*/*")
                 val events = IcsParser.parse(text)
                 val week = SchoolCalendar.currentWeek(events, ZonedDateTime.now(china))
-                cache.write(WEEK_CACHE_KEY, SchoolWeek.serializer(), week)
+                if (cache.write(WEEK_CACHE_KEY, SchoolWeek.serializer(), week)) onSchoolWeekCached()
                 weekMemory = week
                 weekMemoryAt = now
                 week
             } catch (_: Exception) {
-                val stale = cache.readStale(WEEK_CACHE_KEY, SchoolWeek.serializer())
+                val stale = cachedSchoolWeek(cache)
                 if (stale != null) {
                     weekMemory = stale
                     weekMemoryAt = 0L
@@ -145,6 +146,9 @@ class CalendarRepository(
     }
 
     companion object {
+        internal fun cachedSchoolWeek(cache: DiskCache): SchoolWeek? =
+            cache.readStale(WEEK_CACHE_KEY, SchoolWeek.serializer())
+
         private const val WEEK_CACHE_KEY = "school-week"
         private const val EVENTS_CACHE_KEY = "association-calendar"
         private const val CALENDAR_TTL_MS = 30 * 60 * 1000L
