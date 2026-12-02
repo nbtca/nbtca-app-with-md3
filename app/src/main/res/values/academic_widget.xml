@@ -7,7 +7,7 @@
     <string name="academic_widget_upcoming">即将上课</string>
     <string name="academic_widget_exams">今日考试</string>
     <string name="academic_widget_loading">正在读取课表…</string>
-    <string name="academic_widget_no_courses">今天没有课程</string>
+    <string name="academic_widget_no_courses">今天没有剩余课程</string>
     <string name="academic_widget_no_data">还没有教务数据</string>
     <string name="academic_widget_open_sync">打开课表后，点“立即同步”</string>
     <string name="academic_widget_unknown_week">暂时无法确定教学周</string>
