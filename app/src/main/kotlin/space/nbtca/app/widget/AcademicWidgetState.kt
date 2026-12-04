@@ -99,17 +99,18 @@ internal fun academicWidgetState(
         return AcademicWidgetState(today, null, WidgetContent.Unavailable(reason), midnight)
     }
 
-    val courses = snapshot.coursesOn(week, today)
+    val campusTime = campusNow.toLocalTime()
+    val courses = snapshot.coursesOn(week, today).filter { it.end == null || it.end > campusTime }
     val next = courses.mapNotNull { course ->
         course.start?.let { today.atTime(it).atZone(campusZone) to course }
     }.filter { (start, _) -> start > campusNow }.minByOrNull { it.first }
-    if (next != null) {
+    val reminder = next?.first?.minusMinutes(30)
+    if (next != null && reminder != null && campusNow >= reminder) {
         val (start, course) = next
-        val reminder = start.minusMinutes(30)
-        if (campusNow >= reminder) {
-            return AcademicWidgetState(today, week, WidgetContent.Upcoming(course), start)
-        }
-        return AcademicWidgetState(today, week, WidgetContent.Timetable(courses), reminder)
+        return AcademicWidgetState(today, week, WidgetContent.Upcoming(course), start)
     }
-    return AcademicWidgetState(today, week, WidgetContent.Timetable(courses), midnight)
+
+    val nextEnd = courses.mapNotNull { it.end }.minOrNull()?.let { today.atTime(it).atZone(campusZone) }
+    val nextRefresh = listOfNotNull(reminder, nextEnd, midnight).min()
+    return AcademicWidgetState(today, week, WidgetContent.Timetable(courses), nextRefresh)
 }

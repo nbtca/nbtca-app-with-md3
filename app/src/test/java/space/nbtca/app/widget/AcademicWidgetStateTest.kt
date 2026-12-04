@@ -49,9 +49,40 @@ class AcademicWidgetStateTest {
 
         val started = state("08:05")
         assertEquals(before.content, started.content)
-        assertEquals(at("13:00"), started.nextRefresh)
+        assertEquals(at("09:45"), started.nextRefresh)
         assertEquals(afternoon, (state("13:29").content as WidgetContent.Upcoming).course.course)
-        assertEquals(at("00:00", "2026-09-15"), state("13:30").nextRefresh)
+        assertEquals(at("14:15"), state("13:30").nextRefresh)
+    }
+
+    @Test fun removesCoursesAtTheirLastPeriodEndAndRefreshesAtTheNextChange() {
+        fun state(time: String) = academicWidgetState(listOf(snapshot), at(time))
+        fun courses(state: AcademicWidgetState) =
+            (state.content as WidgetContent.Timetable).courses.map { it.course }
+
+        // The morning course spans two periods and stays visible through the break.
+        assertEquals(listOf(morning, afternoon), courses(state("08:50")))
+        assertEquals(listOf(morning, afternoon), courses(state("09:44:59")))
+
+        val morningEnded = state("09:45")
+        assertEquals(listOf(afternoon), courses(morningEnded))
+        assertEquals(at("13:00"), morningEnded.nextRefresh)
+        assertEquals(listOf(afternoon), courses(state("14:14:59")))
+
+        val dayEnded = state("14:15")
+        assertEquals(emptyList<TimetableCourse>(), courses(dayEnded))
+        assertEquals(at("00:00", "2026-09-15"), dayEnded.nextRefresh)
+    }
+
+    @Test fun removesACourseWithAnEndTimeAndKeepsCoursesWithMissingEndTimes() {
+        val partialTimes = snapshot.copy(timetablePeriods = mapOf(
+            2 to TimetablePeriod("", "09:45"),
+            5 to TimetablePeriod("13:30", "")
+        ))
+        val before = academicWidgetState(listOf(partialTimes), at("09:44:59"))
+        assertEquals(at("09:45"), before.nextRefresh)
+        val after = academicWidgetState(listOf(partialTimes), at("15:00"))
+        assertEquals(afternoon, (after.content as WidgetContent.Timetable).courses.single().course)
+        assertEquals(at("00:00", "2026-09-15"), after.nextRefresh)
     }
 
     @Test fun examsFromAllTermsStayVisibleAllDayInTimeOrder() {
