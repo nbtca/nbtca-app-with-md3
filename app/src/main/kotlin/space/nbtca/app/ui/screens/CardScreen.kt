@@ -27,6 +27,7 @@ import space.nbtca.app.core.card.CardEventPage
 import space.nbtca.app.core.card.CardHome
 import space.nbtca.app.core.card.CardRepository
 import space.nbtca.app.core.card.CardLoginRequired
+import space.nbtca.app.core.card.CardMembershipRequired
 import space.nbtca.app.ui.components.ContentCard
 import space.nbtca.app.ui.theme.AppThemeColors
 
@@ -42,6 +43,7 @@ fun CardScreen() {
     var forceRefresh by remember { mutableStateOf(false) }
     var usingCachedCopy by remember { mutableStateOf(false) }
     var login by remember { mutableStateOf(false) }
+    var renewSession by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -66,7 +68,8 @@ fun CardScreen() {
         forceRefresh = true
         refresh++
     }
-    fun showLogin() {
+    fun showLogin(renew: Boolean = false) {
+        renewSession = renew
         login = true
         doc = null
         error = null
@@ -84,7 +87,7 @@ fun CardScreen() {
     ReportPage(page, depth = if (page == "card") 0 else 1)
 
     if (login) {
-        CardLoginScreen(onClose = { login = false }, onLoggedIn = { login = false; refreshPage() })
+        CardLoginScreen(renewSession, onClose = { login = false }, onLoggedIn = { login = false; refreshPage() })
         return
     }
     LaunchedEffect(path, refresh) {
@@ -138,6 +141,7 @@ fun CardScreen() {
     }
     val home = remember(path, doc) { if (path == "/me") doc?.let { CardHome.parse(it) } else null }
     val events = remember(path, doc) { if (path == "/e") doc?.let { CardEventPage.parse(it) } else null }
+    val members = remember(path, doc) { if (path == "/members") doc?.let(MemberCardData::parseWall) else null }
     if (editing && home is CardHome.Member) {
         CardEditScreen(doc!!, imageLoader, repository, onBack = { editing = false }, onSaved = {
             doc = it
@@ -166,7 +170,7 @@ fun CardScreen() {
                                 text = { Text("重新授权") },
                                 onClick = {
                                     menu = false
-                                    showLogin()
+                                    showLogin(renew = true)
                                 }
                             )
                         }
@@ -196,9 +200,15 @@ fun CardScreen() {
             error?.let { failure ->
                 item {
                     val authorizationRequired = failure is CardLoginRequired
+                    val membershipRequired = failure is CardMembershipRequired
+                    val reauthorize = failure is CardAuthorizationException && !authorizationRequired
                     ContentCard {
                         Text(
-                            if (authorizationRequired) "需要 Card 授权" else "无法载入 Card",
+                            when {
+                                authorizationRequired -> "需要 Card 授权"
+                                membershipRequired -> "当前 Card 会话缺少社员权限"
+                                else -> "无法载入 Card"
+                            },
                             style = MaterialTheme.typography.titleMediumEmphasized
                         )
                         Text(
@@ -208,7 +218,9 @@ fun CardScreen() {
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = ::showLogin) { Text("登录 Card") }
+                            Button(onClick = { showLogin(renew = reauthorize) }) {
+                                Text(if (reauthorize) "重新授权" else "登录 Card")
+                            }
                             TextButton(onClick = ::refreshPage) { Text("重试") }
                         }
                     }
@@ -237,13 +249,17 @@ fun CardScreen() {
                         }
                         cardEventRows(events.past, ::navigate)
                     }
-                } else if (path == "/members") {
-                    val cards = current.select("a.card")
-                    if (cards.isEmpty()) item { ContentCard { Text("暂无社员卡") } }
-                    item { Text("${cards.size} 位社员", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = AppThemeColors.textSecondary, style = MaterialTheme.typography.bodySmall) }
-                    items(cards.chunked(2)) { row ->
+                } else if (members != null) {
+                    if (members.isEmpty()) {
+                        item { ContentCard { Text("暂无社员卡") } }
+                    } else {
+                        item { Text("${members.size} 位社员", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = AppThemeColors.textSecondary, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    items(members.chunked(2)) { row ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            row.forEach { card -> MemberCardVisual(MemberCardData.parse(card), imageLoader, Modifier.weight(1f), compact = true, onClick = { navigate(card.attr("href")) }) }
+                            row.forEach { card ->
+                                MemberCardVisual(card, imageLoader, Modifier.weight(1f), compact = true, onClick = { navigate(card.path) })
+                            }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
@@ -288,7 +304,7 @@ fun CardScreen() {
                             }
                             Button(onClick = { post(values.toMap()) }, enabled = !submitting && !loading && parsed.isSuccess && claimFields.all { !it.required || !values[it.name].isNullOrBlank() }) { Text(if (submitting) "正在领取…" else "领取活动券") }
                         } else if (current.selectFirst(".act a[href^=/login]") != null) {
-                            Button(onClick = ::showLogin) { Text("登录后领取") }
+                            Button(onClick = { showLogin() }) { Text("登录后领取") }
                         }
                     } }
                 }

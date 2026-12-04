@@ -1,6 +1,9 @@
 package space.nbtca.app.core.card
 
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+
+internal val memberDetailPath = Regex("/members/[A-Za-z0-9_-]+")
 
 data class MemberCardData(
     val name: String, val alias: String, val word: String, val section: String, val role: String,
@@ -8,6 +11,16 @@ data class MemberCardData(
     val background: String?, val portrait: String?, val path: String
 ) {
     companion object {
+        internal fun parseWall(doc: Document): List<MemberCardData>? {
+            val wall = doc.selectFirst("main > ul[data-pluck]") ?: return null
+            return wall.children().map { row ->
+                if (row.tagName() != "li") return null
+                val card = row.selectFirst("a.card.thumb[href]") ?: return null
+                if (!memberDetailPath.matches(card.attr("href"))) return null
+                parse(card)
+            }
+        }
+
         fun parse(card: Element): MemberCardData {
             val details = card.select(".back dl > div").associate { it.selectFirst("dt")?.text().orEmpty() to it.selectFirst("dd")?.text().orEmpty() }
             val sub = card.selectFirst(".sub")?.text().orEmpty().split(" · ")

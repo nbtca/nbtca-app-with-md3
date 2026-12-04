@@ -112,7 +112,9 @@ class CardPageCacheTest {
         var updated = false
         response = { path, fields ->
             when {
-                path == "/members" -> Jsoup.parse("<main><ul><li>$updated</li></ul></main>")
+                path == "/members" -> Jsoup.parse("""
+                    <main><ul data-pluck><li><a class="card thumb" href="/members/fixture">$updated</a></li></ul></main>
+                """.trimIndent())
                 fields != null -> profile("已提交", path).also { it.body().append("<p class=notice>已保存</p>") }
                 else -> profile(if (updated) "保存后" else "保存前", path)
             }

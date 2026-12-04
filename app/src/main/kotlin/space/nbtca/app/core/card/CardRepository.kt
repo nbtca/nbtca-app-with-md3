@@ -168,7 +168,7 @@ internal class CardRepository(
             val supported = when {
                 path == "/me" -> CardHome.parse(doc) != null
                 path.startsWith("/members/") -> doc.selectFirst(".card.full") != null
-                path == "/members" -> doc.selectFirst("main ul") != null
+                path == "/members" -> MemberCardData.parseWall(doc) != null
                 path == "/e" -> CardEventPage.parse(doc) != null
                 path.startsWith("/e/") -> doc.selectFirst(".info h1") != null && doc.selectFirst(".pass-card") != null
                 else -> false

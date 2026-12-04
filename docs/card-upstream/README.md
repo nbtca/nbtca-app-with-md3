@@ -5,6 +5,7 @@
 上游尚无完整社员卡 JSON API，CardRepository 在客户端适配现有网页/HTTP 入口并验证结构、表单和提交结果。维护者以后提供结构化接口时，在这一层替换，不向 Card 增加 Android 专用路由。
 
 - GET /login?next=/e：官方授权。
+- GET /logout：退出当前 Cloudflare Access 和 Logto 网页会话，完成后回到 Card 首页。
 - GET/POST /me：卡片及资料表单。
 - GET /members、/members/{id}：列表和详情。
 - GET /e、GET/POST /e/{slug}：活动和领券。
@@ -40,3 +41,9 @@ MD3 additionally verifies guest wallet refresh after claiming and per-session ca
 活动结束后，已入场票券的入场顺序与时间改由 `.act .issued .keepsake` 展示。Android 同时读取该节点和原有的 `.act .notice`，回归测试覆盖这两种页面。活动列表直接读取状态标签，可显示「今天 … 开场」和「进行中，… 结束」。详情页的地点链接、折叠日程、领券表单和登录链接仍匹配现有选择器。
 
 会员卡、活动券和社员列表的样式变更，以及基础布局的分享元数据和网页应用图标，均未改变客户端读取的节点。有效票券的入场二维码仍取自开放签到区域的 SVG。
+
+### 上游 6626de3 的兼容性审阅
+
+社员墙仅调整样式，列表仍是 `main > ul[data-pluck]`，每项仍链接到 `/members/{id}`。Android 按该列表验证和展示社员卡，区分空列表与页面结构变化。
+
+已登录但当前会话缺少社员角色时，上游会将 `/members` 重定向到 `/forbidden`。Android 的「重新授权」先访问官方 `/logout`，确认回到已退出的 Card 首页后再打开登录页。授权后重新请求原页面。

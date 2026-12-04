@@ -5,6 +5,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MemberCardDataTest {
+    @Test fun readsOnlyTheOfficialMemberWall() {
+        val doc = Jsoup.parse("""
+            <nav><a class="card thumb" href="/members/outside">站点导航</a></nav>
+            <main class="wrap">
+              <header><h1 class="title reveal">社员墙</h1></header>
+              <ul data-pluck>
+                <li class="rise"><a class="card thumb" href="/members/fixture" data-card="thumb">
+                  <div class="subject"><img src="/media/members/fixture/portrait.thumb.png"></div>
+                  <p class="name">例子</p>
+                </a></li>
+              </ul>
+            </main>
+        """.trimIndent())
+
+        CardRepository.validatePage("/members", doc)
+        val member = requireNotNull(MemberCardData.parseWall(doc)).single()
+        assertEquals("例子", member.name)
+        assertEquals("/members/fixture", member.path)
+        assertEquals("/media/members/fixture/portrait.thumb.png", member.portrait)
+    }
+
+    @Test fun distinguishesAnEmptyWallFromUnexpectedMarkup() {
+        val empty = Jsoup.parse("<main><ul data-pluck></ul></main>")
+        val unrelated = Jsoup.parse("<main><ul><li>其他列表</li></ul></main>")
+        val malformed = Jsoup.parse("<main><ul data-pluck><li><a class='card thumb' href='/e/fixture'>其他卡片</a></li></ul></main>")
+
+        assertEquals(emptyList<MemberCardData>(), MemberCardData.parseWall(empty))
+        assertEquals(null, MemberCardData.parseWall(unrelated))
+        assertEquals(null, MemberCardData.parseWall(malformed))
+    }
     @Test fun keepsBackgroundWithoutPortraitAndReadsCardWord() {
         val html = """<div class="card full" style="--hue: 248; --fit: 20px">
             <div class="sky"><img src="/media/members/test/background.png"></div>

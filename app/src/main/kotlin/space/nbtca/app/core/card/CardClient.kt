@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
 
 open class CardAuthorizationException(message: String) : Exception(message)
 class CardLoginRequired : CardAuthorizationException("Card 登录会话已失效，请重新授权")
+internal class CardMembershipRequired : CardAuthorizationException(
+    "Card 未在这次登录中识别到社员角色。已有权限时，请重新授权以更新会话。"
+)
 private class CardAccessDenied(message: String) : CardAuthorizationException(message)
 
 internal data class CardCacheSession(val key: String, val legacyKey: String = key) {
@@ -33,6 +36,7 @@ internal data class CardCacheSession(val key: String, val legacyKey: String = ke
 
 object CardClient {
     const val ORIGIN = "https://card.nbtca.space"
+    private val eventPath = Regex("/e/[A-Za-z0-9_-]+")
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(20, TimeUnit.SECONDS).build()
 
@@ -41,7 +45,7 @@ object CardClient {
     }
 
     suspend fun page(path: String, fields: Map<String, String>? = null): Document {
-        require(path == "/me" || path == "/members" || path == "/e" || Regex("/(members|e)/[A-Za-z0-9_-]+").matches(path))
+        require(path == "/me" || path == "/members" || path == "/e" || memberDetailPath.matches(path) || eventPath.matches(path))
         return withContext(Dispatchers.IO) {
             var url = ORIGIN + path
             var body = fields?.let { values -> FormBody.Builder().apply { values.forEach { (k,v) -> add(k,v) } }.build() }
@@ -60,7 +64,7 @@ object CardClient {
                         val next = response.header("Location")?.let { response.request.url.resolve(it) }
                             ?: error("Card 返回了无效跳转")
                         if (next.scheme != "https" || next.host != "card.nbtca.space" || next.port != 443 || next.encodedPath.startsWith("/cdn-cgi/") || next.encodedPath == "/login") throw CardLoginRequired()
-                        if (next.encodedPath == "/forbidden") throw CardAccessDenied("当前 Card 账号没有社员权限")
+                        if (next.encodedPath == "/forbidden") throw CardMembershipRequired()
                         url = next.toString()
                         if (response.code in listOf(301,302,303)) body = null
                     } else {
