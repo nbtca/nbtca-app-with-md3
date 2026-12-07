@@ -34,6 +34,7 @@ internal fun CardEditScreen(
     loader: coil.ImageLoader,
     repository: CardRepository,
     onBack: () -> Unit,
+    onWebEditRequired: (Document) -> Unit,
     onSaved: (Document) -> Unit
 ) {
     val context = LocalContext.current
@@ -83,6 +84,8 @@ internal fun CardEditScreen(
                         portrait?.let { CardMediaUpload.upload(context, "portrait", it) }
                     }
                     onSaved(saved)
+                } catch (paired: CardBadgeWebEditRequired) {
+                    onWebEditRequired(paired.document)
                 } catch(cancelled:CancellationException) {throw cancelled}
                 catch(failure:Exception) {error="保存未完成：${failure.message}。已成功提交的部分会保留，可重试。"}
                 finally {busy=false}
