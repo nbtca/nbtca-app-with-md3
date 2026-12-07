@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import space.nbtca.app.core.card.CardClient
 import space.nbtca.app.core.card.MemberCardData
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +51,7 @@ fun CardScreen() {
     var editing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val repository = remember(context) { CardRepository.getInstance(context) }
     val imageLoader = rememberCardImageLoader()
     val config = LocalConfiguration.current
@@ -143,7 +146,12 @@ fun CardScreen() {
     val events = remember(path, doc) { if (path == "/e") doc?.let { CardEventPage.parse(it) } else null }
     val members = remember(path, doc) { if (path == "/members") doc?.let(MemberCardData::parseWall) else null }
     if (editing && home is CardHome.Member) {
-        CardEditScreen(doc!!, imageLoader, repository, onBack = { editing = false }, onSaved = {
+        CardEditScreen(doc!!, imageLoader, repository, onBack = { editing = false }, onWebEditRequired = {
+            doc = it
+            usingCachedCopy = false
+            editing = false
+            notice = "检测到已绑定吧唧，本次未保存。请在 Card 网页重新修改并保存。"
+        }, onSaved = {
             doc = it
             usingCachedCopy = false
             editing = false
@@ -270,9 +278,24 @@ fun CardScreen() {
                         Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             MemberCardVisual(MemberCardData.parse(card), imageLoader, Modifier.width(cardWidth))
                             Text("点击翻面 · 轻拖查看光泽", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodySmall, color = AppThemeColors.textSecondary)
-                            if (path == "/me") {
-                                Button(onClick = { editing = true }, enabled = !loading, modifier = Modifier.padding(top = 12.dp)) {
-                                    Text("装扮我的卡片")
+                            if (path == "/me" && home is CardHome.Member) {
+                                Button(onClick = {
+                                    if (home.hasPairedBadge) {
+                                        try {
+                                            uriHandler.openUri(CardClient.ORIGIN + "/me")
+                                        } catch (_: IllegalArgumentException) {
+                                            notice = "无法打开浏览器，请访问 ${CardClient.ORIGIN}/me"
+                                        }
+                                    } else {
+                                        editing = true
+                                    }
+                                }, enabled = !loading && !usingCachedCopy, modifier = Modifier.padding(top = 12.dp)) {
+                                    Text(if (home.hasPairedBadge) "在网页装扮并同步吧唧" else "装扮我的卡片")
+                                }
+                                if (home.hasPairedBadge) {
+                                    Text("网页保存后会同步吧唧，返回 App 后可下拉刷新。",
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.bodySmall, color = AppThemeColors.textSecondary)
                                 }
                             }
                         }
