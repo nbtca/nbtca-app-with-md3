@@ -15,6 +15,8 @@ import java.io.IOException
 
 data class CardClaimField(val name: String, val label: String, val value: String, val required: Boolean, val maxLength: Int, val hidden: Boolean)
 
+internal class CardBadgeWebEditRequired(val document: Document) : IllegalStateException("已绑定吧唧，请在 Card 网页保存并同步")
+
 internal data class CardPage(val document: Document, val usingCachedCopy: Boolean = false)
 
 /** Compatibility adapter for the maintainer's existing website/HTTP contract. */
@@ -59,6 +61,13 @@ internal class CardRepository(
 
     suspend fun saveProfile(fields: Map<String, String>, uploadMedia: suspend () -> Unit): Document =
         withSession { session ->
+            // Check live state so a badge paired after opening the editor cannot be skipped.
+            val current = fetch("/me")
+            val member = CardHome.parse(current) as? CardHome.Member ?: error("只有社员卡可以编辑")
+            if (member.hasPairedBadge) {
+                rememberPage(session, "/me", current)
+                throw CardBadgeWebEditRequired(current)
+            }
             invalidate { it == "/me" || it == "/members" || it.startsWith("/members/") }
             val saved = fetch("/me", fields)
             check(CardHome.parse(saved) is CardHome.Member) { "只有社员卡可以编辑" }
