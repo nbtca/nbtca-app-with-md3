@@ -127,7 +127,25 @@ class CardPageCacheTest {
         assertEquals("保存后", saved.selectFirst(".card")?.text())
         assertEquals("保存后", repo.load("/me").document.selectFirst(".card")?.text())
         assertEquals("true", repo.load("/members").document.selectFirst("li")?.text())
-        assertEquals(5, requests)
+        assertEquals(6, requests)
+    }
+
+    @Test fun blocksNativeSaveAndUploadIfBadgeWasPairedSinceOpeningEditor() = runBlocking {
+        val repo = repository()
+        repo.load("/me")
+        var writes = 0
+        var uploaded = false
+        response = { path, fields ->
+            if (fields != null) writes++
+            profile("已绑定", path).also { it.body().append("<section data-badges></section>") }
+        }
+        val failure = runCatching {
+            repo.saveProfile(mapOf("motto" to "新签名")) { uploaded = true }
+        }.exceptionOrNull()
+        assertTrue(failure is CardBadgeWebEditRequired)
+        assertEquals(0, writes)
+        assertFalse(uploaded)
+        assertEquals(2, requests)
     }
 
     @Test fun fetchesTicketDetailsLiveAndInvalidatesEventListOnClaim() = runBlocking {
