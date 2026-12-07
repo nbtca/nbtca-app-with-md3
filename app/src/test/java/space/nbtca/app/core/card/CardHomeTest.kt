@@ -56,7 +56,18 @@ class CardHomeTest {
         val doc = Jsoup.parse("""<main><article class="card full"></article></main>""")
         CardRepository.validatePage("/me", doc)
         CardRepository.validatePage("/members/example", doc)
-        assertTrue(CardHome.parse(doc) is CardHome.Member)
+        assertFalse((CardHome.parse(doc) as CardHome.Member).hasPairedBadge)
+    }
+
+    @Test fun recognizesPairedBadgeWithoutRequiringPostSaveMarker() {
+        val doc = Jsoup.parse("""
+            <article class="card full"></article>
+            <section class="panel badges reveal" data-badges data-spec="{}">
+                <span data-badge-status>改动卡片后会自动同步过去。</span>
+            </section>
+        """.trimIndent())
+        CardRepository.validatePage("/me", doc)
+        assertTrue((CardHome.parse(doc) as CardHome.Member).hasPairedBadge)
     }
 
     @Test fun rejectsLoginForbiddenAndIncompleteGuestMarkup() {
