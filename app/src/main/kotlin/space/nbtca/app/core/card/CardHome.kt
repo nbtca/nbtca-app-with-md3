@@ -4,7 +4,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 internal sealed interface CardHome {
-    data class Member(val card: Element) : CardHome
+    data class Member(val card: Element, val hasPairedBadge: Boolean) : CardHome
     data class Guest(val title: String, val description: String, val shelves: List<Shelf>) : CardHome {
         data class Shelf(val title: String, val emptyText: String?, val tickets: List<Ticket>)
         data class Ticket(val preview: Element, val title: String, val note: String, val serial: String, val eventPath: String?)
@@ -12,7 +12,7 @@ internal sealed interface CardHome {
 
     companion object {
         fun parse(doc: Document): CardHome? {
-            doc.selectFirst(".card.full")?.let { return Member(it) }
+            doc.selectFirst(".card.full")?.let { return Member(it, doc.selectFirst("section[data-badges]") != null) }
             val header = doc.selectFirst("header.wrap.guest") ?: return null
             val title = header.selectFirst("h1")?.text()?.takeIf { it == "我的票夹" } ?: return null
             val wallet = header.nextElementSibling()?.takeIf {
