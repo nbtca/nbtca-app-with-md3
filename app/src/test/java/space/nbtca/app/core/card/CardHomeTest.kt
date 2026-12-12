@@ -59,6 +59,19 @@ class CardHomeTest {
         assertTrue(CardHome.parse(doc) is CardHome.Member)
     }
 
+    @Test fun ignoresOptionalDevicePanelWhenIdentifyingMemberCard() {
+        val panel = """
+            <section class="panel badges reveal" data-badges data-spec='{"hue":212}' data-sync>
+              <strong>已绑定 1 台吧唧</strong>
+              <button type="button" data-unbind>解绑</button>
+            </section>
+        """
+        val doc = Jsoup.parse("""<main><article class="card full">社员卡</article>$panel</main>""")
+        CardRepository.validatePage("/me", doc)
+        assertEquals("社员卡", (CardHome.parse(doc) as CardHome.Member).card.text())
+        rejects("/me", Jsoup.parse(panel))
+    }
+
     @Test fun rejectsLoginForbiddenAndIncompleteGuestMarkup() {
         listOf(
             "<main><h1>登录</h1><form action='/login'></form></main>",

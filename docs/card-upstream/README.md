@@ -47,3 +47,9 @@ MD3 additionally verifies guest wallet refresh after claiming and per-session ca
 社员墙仅调整样式，列表仍是 `main > ul[data-pluck]`，每项仍链接到 `/members/{id}`。Android 按该列表验证和展示社员卡，区分空列表与页面结构变化。
 
 已登录但当前会话缺少社员角色时，上游会将 `/members` 重定向到 `/forbidden`。Android 的「重新授权」先访问官方 `/logout`，确认回到已退出的 Card 首页后再打开登录页。授权后重新请求原页面。
+
+### 上游 a26f541 的兼容性审阅
+
+`src/middleware.ts` 将新增的 `/pair` 限定为社员访问，原有路径的权限不变。`src/pages/me.astro` 在资料表单外新增可选的吧唧面板和网页同步脚本。社员卡、资料表单、保存提示和访客票夹结构不变。
+
+Android 不接入吧唧配对、同步或解绑。`CardHomeTest` 验证面板不影响社员卡解析，且只有面板时不能识别为社员页。

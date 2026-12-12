@@ -1,6 +1,6 @@
 {
   "repository": "nbtca/card",
-  "baselineCommit": "6626de34e463a4865029e91328d7cc51b9f18d65",
+  "baselineCommit": "a26f541ca09eacab0e5cc0447d0d86c2b98d1b0c",
   "auth": "Cloudflare Access via Logto; CF_Authorization cookie",
   "files": {
     "src/cards/MemberCard.astro": "2109fce19bbbbc29a725eba02a35846a5c1e58f0",
@@ -11,7 +11,7 @@
     "src/layouts/Base.astro": "c4a5cae3ef38ab0a4c36d9a856bddedf840055a4",
     "src/lib/access.ts": "d9e43e790e8d82e51de1e0393e420446cb6088ff",
     "src/lib/attendee.ts": "d886c71e10725dd62629e6e6a4cca7cb2da443c6",
-    "src/middleware.ts": "eb9481ce7b55e378257762a4625ebe01ecb3c390",
+    "src/middleware.ts": "8952dda4401435c451fa321c632206d76e11ba6f",
     "src/pages/api/me/media.ts": "97250da3f8d82e6968fd6b79d26ef1e985995811",
     "src/pages/api/pass.ts": "fd29fa02dff7e1da9370ebb6c149c763429202d7",
     "src/pages/api/redeem.ts": "5d81d585d018adcd698cd03b267dee7aab7c2131",
@@ -19,7 +19,7 @@
     "src/pages/e/index.astro": "20542b0264aee2e00580b53bc059f78de3e9bd52",
     "src/pages/login.ts": "1ce917308625d250a1237f580c0a2233505e0850",
     "src/pages/logout.ts": "b8e59f2f1435933c8e60766844e273da35616673",
-    "src/pages/me.astro": "55faf52721d1503850819ab872aafca1e973f967",
+    "src/pages/me.astro": "17586f11d5327d8992bb1388a3bb7781660a1a28",
     "src/pages/media/[...key].ts": "971ea034582d5bdc3755d56c0650eb1dc97655b6",
     "src/pages/members/[id].astro": "4cef610ba31c30c77d8bbf1eafaad362d0fc5702",
     "src/pages/members/index.astro": "35b428cad17ccc00068debec4a7538d8e54a78b9"
