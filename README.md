@@ -117,3 +117,7 @@
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n space.nbtca.app.md3/space.nbtca.app.MainActivity
 ```
+
+## 许可证
+
+本项目采用 [WTFPL v2](LICENSE)。第三方代码、字体及其他素材遵循各自的许可条款。
