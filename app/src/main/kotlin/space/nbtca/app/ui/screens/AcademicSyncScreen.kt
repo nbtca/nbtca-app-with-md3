@@ -52,6 +52,7 @@ import space.nbtca.app.core.academic.AcademicException
 import space.nbtca.app.core.academic.AcademicStore
 import space.nbtca.app.core.academic.AcademicTerm
 import space.nbtca.app.core.academic.AcademicWebSync
+import space.nbtca.app.core.academic.SchoolWebTarget
 import space.nbtca.app.core.academic.SchoolCookieSession
 import space.nbtca.app.core.academic.TermCatalog
 import space.nbtca.app.ui.theme.AppThemeColors
@@ -69,7 +70,7 @@ fun AcademicSyncScreen(
     onBack: () -> Unit,
     onSynced: (String?) -> Unit
 ) {
-    var status by remember { mutableStateOf("正在连接 webvpn…") }
+    var status by remember { mutableStateOf("正在恢复教务会话…") }
     var stage by remember { mutableStateOf(Stage.LOGIN) }
     var loading by remember { mutableStateOf(true) }
     var catalog by remember { mutableStateOf<TermCatalog?>(null) }
@@ -77,6 +78,7 @@ fun AcademicSyncScreen(
     var selectedTerms by remember { mutableStateOf(emptySet<AcademicTerm>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var needsInput by remember { mutableStateOf(false) }
     var ssoRetries by remember { mutableStateOf(0) }
 
     BackHandler { onBack() }
@@ -113,60 +115,78 @@ fun AcademicSyncScreen(
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         SchoolCookieSession.configure(this)
+                        val entry = SchoolCookieSession.academicEntry(store)
                         webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            private var triedSso = entry == AcademicWebSync.JWXT_SSO_URL
+                            private var triedPortal = entry == AcademicWebSync.PORTAL_URL
+                            private var enteredFromPortal = false
+                            private var navigation = 0
+
+                            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                navigation++
+                                needsInput = false
                                 loading = true
+                                if (stage == Stage.TERMS) stage = Stage.LOGIN
                             }
 
-                            override fun onPageFinished(view: WebView?, url: String?) {
+                            override fun onPageFinished(view: WebView, url: String) {
+                                if (view !== webView || view.url != url) return
                                 loading = false
-                                val current = url.orEmpty()
-                                android.util.Log.i("AcademicSync", "page[$stage]: ${android.net.Uri.parse(current).host}${android.net.Uri.parse(current).path}")
-                                if (current.contains("authserver")) {
-                                    // SSO 也可能要求再次登录，撤掉遮罩以便交互验证。
-                                    stage = Stage.LOGIN
-                                    error = null
-                                    status = "请在此登录（含验证码），登录后会自动继续"
-                                    return
-                                }
-                                when (stage) {
-                                    Stage.LOGIN -> {
-                                        if (android.net.Uri.parse(current).host == "jwxt-443.webvpn.nbt.edu.cn") {
-                                            stage = Stage.TERMS
-                                            status = "正在读取学期列表…"
-                                            view?.evaluateJavascript(AcademicWebSync.TERMS_SCRIPT, null)
-                                            return
-                                        }
-                                        if (!current.contains("webvpn.nbt.edu.cn")) return
-                                        // 用页面内容判断是否真的登录成功：门户有「常用站点」，
-                                        // 且不再有登录表单。只看 URL 会被 webvpn 的 302 骗到。
-                                        view?.evaluateJavascript(
-                                            "(function(){var t=document.body?document.body.innerText:'';" +
-                                                "return (t.indexOf('常用站点')>=0 && !document.getElementById('pwdEncryptSalt'))?'yes':'no';})()"
-                                        ) { value ->
-                                            if (value != null && value.contains("yes")) {
+                                val target = SchoolWebTarget.Academic
+                                val page = target.allowedUrl(url)
+                                when {
+                                    page == null -> error = "学校登录跳转到了未识别的地址"
+                                    SchoolWebTarget.isCasHost(page.host) -> {
+                                        enteredFromPortal = false
+                                        stage = Stage.LOGIN
+                                        error = null
+                                        needsInput = true
+                                        status = "请按学校页面提示完成认证，登录后会自动继续"
+                                    }
+                                    page.host == SchoolWebTarget.Portal.host -> {
+                                        stage = Stage.LOGIN
+                                        val revision = navigation
+                                        view.evaluateJavascript(AcademicWebSync.PORTAL_READY_SCRIPT) { ready ->
+                                            if (revision != navigation || view !== webView || view.url != url) {
+                                                return@evaluateJavascript
+                                            }
+                                            if (ready == "true") {
+                                                if (enteredFromPortal) {
+                                                    error = "学校门户已登录，教务系统暂时无法进入，请稍后重试"
+                                                    return@evaluateJavascript
+                                                }
+                                                enteredFromPortal = true
                                                 stage = Stage.SSO
-                                                status = "已登录，正在进入教务系统…"
-                                                // 等 webvpn 门户把会话脚本跑完再跳 SSO，否则 jwxt 仍是未登录
-                                                view.postDelayed({ view.loadUrl(SSO_URL) }, 1500)
-                                            } else if (value != null) {
-                                                status = "请在此登录（含验证码），登录后会自动继续"
+                                                status = "正在通过学校单点登录进入教务系统…"
+                                                view.postDelayed({
+                                                    if (revision == navigation && view === webView && view.url == url) {
+                                                        triedSso = true
+                                                        view.loadUrl(AcademicWebSync.JWXT_SSO_URL)
+                                                    }
+                                                }, 1500)
+                                            } else {
+                                                needsInput = true
+                                                status = "请完成学校认证，登录后会自动继续"
                                             }
                                         }
                                     }
-                                    Stage.SSO -> {
-                                        if (!current.contains("jwxt-443.webvpn.nbt.edu.cn")) return
+                                    target.isServicePage(url) -> {
+                                        error = null
                                         stage = Stage.TERMS
                                         status = "正在读取学期列表…"
-                                        // 不再跳转课表页，直接在当前教务页面里用 fetch 读学期，
-                                        // 少一次跳转就少一次被弹回登录页的机会。
-                                        view?.evaluateJavascript(AcademicWebSync.TERMS_SCRIPT, null)
+                                        view.evaluateJavascript(AcademicWebSync.TERMS_SCRIPT, null)
                                     }
-                                    Stage.TERMS -> {
-                                        if (!current.contains("jwxt-443.webvpn.nbt.edu.cn")) return
-                                        view?.evaluateJavascript(AcademicWebSync.TERMS_SCRIPT, null)
+                                    !triedSso -> {
+                                        triedSso = true
+                                        stage = Stage.SSO
+                                        view.loadUrl(AcademicWebSync.JWXT_SSO_URL)
                                     }
-                                    else -> Unit
+                                    !triedPortal -> {
+                                        triedPortal = true
+                                        stage = Stage.LOGIN
+                                        view.loadUrl(AcademicWebSync.PORTAL_URL)
+                                    }
+                                    else -> error = "教务会话已失效，请重新登录学校账号"
                                 }
                             }
 
@@ -178,10 +198,15 @@ fun AcademicSyncScreen(
                                 }
                             }
 
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                if (!request.isForMainFrame || SchoolWebTarget.Academic.allowedUrl(request.url.toString()) != null) return false
+                                loading = false
+                                error = "学校登录跳转到了未识别的地址"
+                                return true
+                            }
                         }
                         webView = this
-                        loadUrl("https://webvpn.nbt.edu.cn/")
+                        loadUrl(entry)
                     }
                 },
                 onRelease = { view ->
@@ -191,7 +216,7 @@ fun AcademicSyncScreen(
                 }
             )
 
-            if (stage != Stage.LOGIN) {
+            if (stage != Stage.LOGIN || !needsInput || error != null) {
                 Box(
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
                     contentAlignment = Alignment.Center
@@ -222,18 +247,13 @@ fun AcademicSyncScreen(
             }
             Stage.TERMS -> {
                 if (view == null) return@LaunchedEffect
-                repeat(40) { attempt ->
+                repeat(40) {
                     delay(400)
-                    val probe = evaluateJsValue(
-                        view,
-                        "(location.href+'|xnm='+!!document.getElementById('xnm')+'|terms='+(window.__nbtTerms?1:0))"
-                    )
-                    if (attempt < 3) android.util.Log.d("AcademicSync", "probe: $probe")
+                    if (!SchoolWebTarget.Academic.isServicePage(view.url)) return@LaunchedEffect
                     val raw = evaluateJsValue(
                         view,
                         "(window.__nbtTerms || (function(){try{return localStorage.getItem('nbt_terms')}catch(e){return null}})())"
                     )
-                    if (attempt == 0) android.util.Log.d("AcademicSync", "terms raw: ${raw?.take(200)}")
                     if (!raw.isNullOrBlank() && raw != "null") {
                         runCatching { AcademicWebSync.parseTerms(raw) }
                             .onSuccess { parsed ->
@@ -252,7 +272,7 @@ fun AcademicSyncScreen(
                                     ssoRetries += 1
                                     status = "重新尝试进入教务系统…"
                                     stage = Stage.SSO
-                                    webView?.loadUrl(SSO_URL)
+                                    webView?.loadUrl(AcademicWebSync.JWXT_SSO_URL)
                                 } else {
                                     error = "读取学期失败：${it.message}"
                                 }
@@ -380,8 +400,6 @@ fun AcademicSyncScreen(
 }
 
 private enum class Stage { LOGIN, SSO, TERMS, PICK_TERM, FETCHING }
-
-private const val SSO_URL = "https://jwxt-443.webvpn.nbt.edu.cn/sso/jziotlogin"
 
 private suspend fun fetchTerm(view: WebView, term: AcademicTerm): String {
     val requestId = UUID.randomUUID().toString()

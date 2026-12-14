@@ -16,6 +16,12 @@ internal object SchoolCookieSession {
 
     fun hasAcademicCookies(): Boolean = requestCookies(AcademicWebSync.TIMETABLE_URL.toHttpUrl()) != null
 
+    fun academicEntry(store: AcademicStore): String = when {
+        hasAcademicCookies() -> AcademicWebSync.TIMETABLE_URL
+        store.studentId.isNotBlank() -> AcademicWebSync.JWXT_SSO_URL
+        else -> AcademicWebSync.PORTAL_URL
+    }
+
     fun requestCookies(url: HttpUrl): String? =
         manager.getCookie(url.toString())?.takeIf { it.isNotBlank() }
 
