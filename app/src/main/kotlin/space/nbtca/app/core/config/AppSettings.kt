@@ -42,6 +42,10 @@ class AppSettings private constructor(context: Context) {
         get() = prefs.getBoolean(KEY_FROG_ICON_UNLOCKED, false)
         set(value) = prefs.edit().putBoolean(KEY_FROG_ICON_UNLOCKED, value).apply()
 
+    internal var widgetGuideShown: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_GUIDE_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_WIDGET_GUIDE_SHOWN, value).apply()
+
     var appearance: AppearanceSettings
         get() {
             val mode = prefs.getString(KEY_THEME_MODE, null)
@@ -72,6 +76,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_FONT_SIZE = "settings.font_size"
         private const val KEY_WRAP_BLOG_CODE = "settings.wrap_blog_code"
         private const val KEY_FROG_ICON_UNLOCKED = "settings.frog_icon_unlocked"
+        private const val KEY_WIDGET_GUIDE_SHOWN = "settings.academic_widget_guide_shown"
 
         @Volatile
         private var instance: AppSettings? = null

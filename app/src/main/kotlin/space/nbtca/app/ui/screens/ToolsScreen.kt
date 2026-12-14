@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import space.nbtca.app.core.config.AppSettings
 import space.nbtca.app.core.model.ServiceComponent
 import space.nbtca.app.core.model.ServiceIncident
 import space.nbtca.app.core.model.ServiceStatus
@@ -71,6 +74,7 @@ import space.nbtca.app.ui.theme.AppColors
 import space.nbtca.app.ui.theme.AppThemeColors
 import space.nbtca.app.ui.components.OfflineBanner
 import space.nbtca.app.widget.AcademicWidgetLink
+import space.nbtca.app.widget.AcademicWidgetGuide
 import space.nbtca.app.widget.WidgetTimingSetting
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -157,11 +161,34 @@ internal fun ToolsScreen(
         }
     }
 
+    val settings = remember(context) { AppSettings.getInstance(context) }
+    var showWidgetGuide by rememberSaveable { mutableStateOf(!settings.widgetGuideShown) }
+    // A widget link is routed by LaunchedEffect after the first composition.
+    if (widgetLink == null && showWidgetGuide) {
+        AcademicWidgetGuide(
+            onDismiss = { showWidgetGuide = false },
+            onOpenTimetable = {
+                showWidgetGuide = false
+                academicPage = "timetable"
+            }
+        )
+        LaunchedEffect(settings) {
+            if (!settings.widgetGuideShown) settings.widgetGuideShown = true
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = { Text("工具箱", style = MaterialTheme.typography.titleLargeEmphasized) },
+                actions = {
+                    TextButton(onClick = { showWidgetGuide = true }) {
+                        Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("小组件")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppThemeColors.surface)
             )
         }
