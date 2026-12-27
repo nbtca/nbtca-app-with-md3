@@ -95,7 +95,7 @@ fun TicketDetailScreen(
     val isDark = LocalIsDark.current
     val snackbar = remember { SnackbarHostState() }
 
-    var ticket by remember { mutableStateOf(initialTicket) }
+    var ticket by remember(initialTicket.id) { mutableStateOf(initialTicket.copy(availableActions = emptySet())) }
     var isLoading by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -104,10 +104,13 @@ fun TicketDetailScreen(
     var showCancelConfirm by remember { mutableStateOf(false) }
 
     fun loadDetail() {
+        if (isLoading) return
         isLoading = true
         error = null
+        // Refresh from the current viewer's summary, never reuse a previous contact on failure.
+        ticket = ticket.copy(phone = "", qq = "", availableActions = emptySet(), photos = emptyList(), timeline = emptyList())
         scope.launch {
-            apiClient.getTicketDetail(ticket.id, ticket).fold(
+            apiClient.getTicketDetail(ticket.id).fold(
                 onSuccess = { ticket = it },
                 onFailure = { error = it.message }
             )
@@ -115,7 +118,7 @@ fun TicketDetailScreen(
         }
     }
 
-    // 进入页面即拉取详情：公开列表不带 phone/qq/logs/photos，必须补一次详情请求。
+    // 工单列表和写入响应不包含完整的操作权限。
     androidx.compose.runtime.LaunchedEffect(ticket.id) { loadDetail() }
 
     fun runAction(block: suspend () -> Result<RepairTicket>, success: String, closeAfter: Boolean = false) {
@@ -125,8 +128,8 @@ fun TicketDetailScreen(
                 onSuccess = { updated ->
                     if (updated.id.isNotEmpty()) ticket = updated
                     isProcessing = false
-                    snackbar.showSnackbar(success)
                     loadDetail()
+                    snackbar.showSnackbar(success)
                     onChanged()
                     if (closeAfter) onBack()
                 },
@@ -200,19 +203,15 @@ fun TicketDetailScreen(
                             .height(1.dp)
                             .background(AppThemeColors.divider)
                     )
-                    val canViewContact = ticket.canViewContact(auth.profile, auth.isRepairStaff, auth.isRepairAdmin)
-                    if (canViewContact) {
+                    if (ticket.canViewContact) {
                         InfoRow("联系电话", ticket.phone)
                         InfoRow("QQ", ticket.qq)
-                        if (ticket.phone.isEmpty() && ticket.qq.isEmpty()) InfoRow("联系方式", "未提供")
-                    } else {
-                        InfoRow("联系方式", "接单后可见")
+                        if (ticket.phone.isEmpty() && ticket.qq.isEmpty()) InfoRow("联系方式", "暂不可用，请刷新重试")
                     }
                     InfoRow("设备型号", ticket.deviceType)
                     if (ticket.size.isNotEmpty()) InfoRow("工单大小", ticket.size)
                     ticket.memberName?.takeIf { it.isNotEmpty() }?.let { InfoRow("经办技术员", it) }
                     ticket.closedByName?.takeIf { it.isNotEmpty() }?.let { InfoRow("结单管理员", it) }
-                    if (ticket.clientId.isNotEmpty()) InfoRow("报修人编号", ticket.clientId)
                 }
             }
 
@@ -244,7 +243,8 @@ fun TicketDetailScreen(
                 }
             }
 
-            if (auth.isRepairStaff) {
+            val canReview = auth.isRepairAdmin && ("close" in ticket.availableActions || "reject" in ticket.availableActions)
+            if (auth.isRepairStaff && (ticket.isClosed || ticket.canCommit || ticket.canDrop || "accept" in ticket.availableActions || canReview)) {
                 item {
                     StaffActions(
                         ticket = ticket,
@@ -259,7 +259,7 @@ fun TicketDetailScreen(
                 }
             }
 
-            if (!auth.isRepairStaff && ticket.isOpen && auth.isLoggedIn) {
+            if (!auth.isRepairStaff && auth.isLoggedIn && (ticket.canUpdate || ticket.canCancel)) {
                 item {
                     Row(
                         modifier = Modifier
@@ -271,7 +271,7 @@ fun TicketDetailScreen(
                         OutlinedButton(
                             onClick = { showEdit = true },
                             modifier = Modifier.weight(1f),
-                            enabled = !isProcessing
+                            enabled = ticket.canUpdate && !isProcessing
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -280,7 +280,7 @@ fun TicketDetailScreen(
                         OutlinedButton(
                             onClick = { showCancelConfirm = true },
                             modifier = Modifier.weight(1f),
-                            enabled = !isProcessing,
+                            enabled = ticket.canCancel && !isProcessing,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5252))
                         ) {
                             Text("取消预约")
@@ -329,7 +329,7 @@ fun TicketDetailScreen(
         }
     }
 
-    if (showCommit) {
+    if (showCommit && ticket.canCommit) {
         ModalBottomSheet(onDismissRequest = { showCommit = false }) {
             CommitReportSheet(
                 ticket = ticket,
@@ -355,8 +355,8 @@ fun TicketDetailScreen(
                         apiClient.commitEvent(ticket.id, content, size).fold(
                             onSuccess = {
                                 isProcessing = false
-                                snackbar.showSnackbar("维修报告已提交，等待审核")
                                 loadDetail()
+                                snackbar.showSnackbar("维修报告已提交，等待审核")
                                 onChanged()
                             },
                             onFailure = {
@@ -370,7 +370,7 @@ fun TicketDetailScreen(
         }
     }
 
-    if (showEdit) {
+    if (showEdit && ticket.canUpdate) {
         EditTicketDialog(
             ticket = ticket,
             onDismiss = { showEdit = false },
@@ -382,6 +382,7 @@ fun TicketDetailScreen(
                         onSuccess = {
                             ticket = it
                             isProcessing = false
+                            loadDetail()
                             snackbar.showSnackbar("报修信息已更新")
                             onChanged()
                         },
@@ -395,7 +396,7 @@ fun TicketDetailScreen(
         )
     }
 
-    if (showCancelConfirm) {
+    if (showCancelConfirm && ticket.canCancel) {
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
             title = { Text("取消维修预约") },
@@ -518,33 +519,33 @@ private fun StaffActions(
         Spacer(modifier = Modifier.height(12.dp))
 
         when {
-            ticket.isOpen -> Button(
+            "accept" in ticket.availableActions -> Button(
                 onClick = onAccept,
                 enabled = !isProcessing,
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) { Text("接受工单并排期 (接单)", fontWeight = FontWeight.Bold) }
 
-            ticket.isAccepted -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ticket.canCommit || ticket.canDrop -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onCommit,
-                    enabled = !isProcessing,
+                    enabled = ticket.canCommit && !isProcessing,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3F51B5))
                 ) { Text("提交维修报告") }
-                OutlinedButton(onClick = onDrop, enabled = !isProcessing) { Text("放弃工单") }
+                OutlinedButton(onClick = onDrop, enabled = ticket.canDrop && !isProcessing) { Text("放弃工单") }
             }
 
-            ticket.isCommitted && isAdmin -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            isAdmin && ("close" in ticket.availableActions || "reject" in ticket.availableActions) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onClose,
-                    enabled = !isProcessing,
+                    enabled = "close" in ticket.availableActions && !isProcessing,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759))
                 ) { Text("审核通过结单") }
                 OutlinedButton(
                     onClick = onReject,
-                    enabled = !isProcessing,
+                    enabled = "reject" in ticket.availableActions && !isProcessing,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF9800))
                 ) { Text("退回重测") }
             }
@@ -617,7 +618,7 @@ private fun CommitReportSheet(
         Spacer(modifier = Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ReportLabel("现场照片", modifier = Modifier.weight(1f))
-            TextButton(onClick = { picker.launch("image/*") }) {
+            TextButton(enabled = "managePhotos" in ticket.availableActions, onClick = { picker.launch("image/*") }) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("添加照片")
@@ -780,6 +781,7 @@ private fun EditTicketDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
+                Text("仅显示首选联系方式，留空保留原值。", fontSize = 12.sp)
                 TextField(
                     value = phone,
                     onValueChange = { input -> if (input.length <= 11) phone = input.filter { it.isDigit() } },

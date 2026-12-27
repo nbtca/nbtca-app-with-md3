@@ -65,7 +65,7 @@
 | 资讯列表 / 文章正文 | `nbtca.space/rss.xml`、`nbtca.space/posts/...` |
 | 校历 / 协会日历 | `ical.nbtca.space/school.ics`、`ical.nbtca.space/events.ics` |
 | 服务状态 | `status.nbtca.space/api/status` |
-| 维修工单 | `api.nbtca.space/v2` |
+| 维修工单 | `api.nbtca.space/v3` |
 | 登录认证 | `auth.app.nbtca.space`（Logto OIDC） |
 | 在线更新 | `nbtca/nbtca-app-with-md3`（GitHub Releases） |
 

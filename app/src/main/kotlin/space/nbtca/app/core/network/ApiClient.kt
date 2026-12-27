@@ -3,10 +3,6 @@ package space.nbtca.app.core.network
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -26,8 +22,6 @@ import space.nbtca.app.core.model.NewsArticle
 import space.nbtca.app.core.model.NewsFeedResult
 import space.nbtca.app.core.model.RepairTicket
 import space.nbtca.app.core.model.ServiceStatus
-import space.nbtca.app.core.model.TicketTimeline
-import space.nbtca.app.core.util.epochMillis
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -139,30 +133,16 @@ class ApiClient(
         return parseTicketList(body)
     }
 
-    /** 详情按角色走不同接口：本人可拿 phone/qq，工作人员拿完整日志。 */
-    suspend fun getTicketDetail(id: String, fallback: RepairTicket? = null): Result<RepairTicket> =
-        withContext(Dispatchers.IO) {
-            val state = authManager.state.value
-            val encoded = URLEncoder.encode(id, "UTF-8")
-            val paths = mutableListOf<String>()
-            if (!state.isLoggedIn) {
-                paths.add("/events/$encoded")
-            } else if (state.isRepairStaff) {
-                paths.add("/member/events/$encoded")
-                paths.add("/events/$encoded")
-            } else {
-                paths.add("/client/events/$encoded")
-                paths.add("/events/$encoded")
+    suspend fun getTicketDetail(id: String): Result<RepairTicket> = withContext(Dispatchers.IO) {
+        val staff = authManager.state.value.isRepairStaff
+        // Keep the same viewer across the summary, evidence and contact requests.
+        val token = tokenOrNull()
+        runCatching {
+            loadTicketDetail(id, staff, !token.isNullOrBlank()) { path ->
+                execute(saturdayUrl(path), token = token)
             }
-            for (path in paths) {
-                val res = execute(saturdayUrl(path), token = tokenOrNull())
-                val body = res.getOrNull() ?: continue
-                val ticket = parseTicket(body)
-                if (ticket != null) return@withContext Result.success(ticket)
-            }
-            if (fallback != null) Result.success(fallback)
-            else Result.failure(ApiException("无法获取工单详情", null))
         }
+    }
 
     suspend fun createTicket(
         problem: String,
@@ -196,12 +176,7 @@ class ApiClient(
 
     suspend fun updateClientEvent(id: String, problem: String, model: String, phone: String, qq: String):
         Result<RepairTicket> = withContext(Dispatchers.IO) {
-        val payload = buildJsonObject {
-            put("problem", problem.trim())
-            put("model", model.trim())
-            put("phone", phone.trim())
-            put("qq", qq.trim())
-        }.toString()
+        val payload = ticketUpdateBody(problem, model, phone, qq)
         val res = execute(
             saturdayUrl("/client/events/${URLEncoder.encode(id, "UTF-8")}"),
             "PATCH", tokenOrNull(), payload
@@ -300,137 +275,6 @@ class ApiClient(
             .mapCatching { body -> parseTicket(body) ?: throw ApiException("退回工单返回数据无法解析", null) }
     }
 
-    // ==========================================================
-    // 解析
-    // ==========================================================
-
-    private fun parseTicketList(body: String): List<RepairTicket> {
-        return try {
-            val flat = body.trim()
-            if (flat.startsWith("{")) {
-                val obj = json.parseToJsonElement(flat).jsonObject
-                val array = obj["data"] as? JsonArray ?: return emptyList()
-                array.mapNotNull { parseTicketElement(it) }
-            } else {
-                val array = json.parseToJsonElement(flat) as? JsonArray ?: return emptyList()
-                array.mapNotNull { parseTicketElement(it) }
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun parseTicket(body: String): RepairTicket? = runCatching {
-        val root = json.parseToJsonElement(body.trim())
-        val element = if (root is JsonObject && root["data"] is JsonObject) root["data"]!! else root
-        parseTicketElement(element)
-    }.getOrNull()
-
-    private fun parseTicketElement(element: JsonElement): RepairTicket? {
-        val obj = element as? JsonObject ?: return null
-        fun str(vararg keys: String): String {
-            for (key in keys) {
-                val value = obj[key]
-                if (value is JsonPrimitive) {
-                    val content = value.contentOrNull
-                    if (!content.isNullOrBlank()) return content
-                }
-            }
-            return ""
-        }
-
-        val eventId = str("eventId", "id")
-        val model = str("model", "deviceType")
-        val problem = str("problem", "description")
-        val status = str("status").ifBlank { "open" }
-
-        val member = obj["member"] as? JsonObject
-        val logs = obj["logs"] as? JsonArray
-
-        val photos = mutableListOf<String>()
-        (obj["photos"] as? JsonArray)?.forEach { item ->
-            when (item) {
-                is JsonPrimitive -> item.contentOrNull?.takeIf { it.isNotBlank() }?.let { photos.add(it) }
-                is JsonObject -> item["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { photos.add(it) }
-                else -> Unit
-            }
-        }
-
-        val memberAlias = member?.get("alias")?.jsonPrimitive?.contentOrNull
-        val memberIdOfEvent = member?.get("memberId")?.jsonPrimitive?.contentOrNull
-
-        val timeline = mutableListOf<TicketTimeline>()
-        logs?.forEach { item ->
-            val log = item as? JsonObject ?: return@forEach
-            fun logStr(vararg keys: String): String {
-                for (key in keys) {
-                    val v = log[key]
-                    if (v is JsonPrimitive) {
-                        val c = v.contentOrNull
-                        if (!c.isNullOrBlank() && c != "          ") return c
-                    }
-                }
-                return ""
-            }
-            val action = logStr("action", "status")
-            val operatorId = logStr("memberId")
-            val operator = when {
-                operatorId.isBlank() -> "系统"
-                memberIdOfEvent != null && operatorId == memberIdOfEvent && !memberAlias.isNullOrBlank() -> memberAlias
-                operatorId == "0000000000" -> "系统"
-                else -> operatorId
-            }
-            timeline.add(
-                TicketTimeline(
-                    status = action,
-                    title = logStr("actionText", "title").ifBlank { statusTitle(action) },
-                    detail = logStr("description", "content", "detail"),
-                    operator = operator,
-                    timestamp = logStr("gmtCreate", "createdAt")
-                )
-            )
-        }
-
-        val firstLine = problem.lineSequence().firstOrNull()?.trim().orEmpty()
-        return RepairTicket(
-            id = eventId,
-            title = firstLine.ifEmpty { model },
-            deviceType = model.ifEmpty { "设备" },
-            description = problem,
-            status = status,
-            clientId = str("clientId", "client_id", "student_id"),
-            phone = str("phone", "contact"),
-            qq = str("qq"),
-            contactPreference = str("contactPreference"),
-            size = str("size"),
-            photos = photos,
-            timeline = timeline,
-            createdAt = str("gmtCreate", "created_at"),
-            createdEpoch = epochMillis(str("gmtCreate", "created_at")),
-            updatedAt = str("gmtModified", "updated_at"),
-            memberId = member?.get("memberId")?.jsonPrimitive?.contentOrNull ?: str("memberId"),
-            memberName = member?.get("alias")?.jsonPrimitive?.contentOrNull
-                ?: member?.get("name")?.jsonPrimitive?.contentOrNull
-                ?: str("memberName"),
-            memberAvatar = member?.get("avatar")?.jsonPrimitive?.contentOrNull,
-            closedByName = (obj["closedBy"] as? JsonObject)?.get("alias")?.jsonPrimitive?.contentOrNull
-                ?: (obj["closedBy"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
-        )
-    }
-
-    /** Saturday 日志 action 与工单 status 两套词表都要覆盖。 */
-    private fun statusTitle(status: String): String = when (status.lowercase()) {
-        "create", "open" -> "提交报修"
-        "accept", "accepted" -> "技术员接单"
-        "commit", "committed" -> "提交维修报告"
-        "close", "closed", "completed" -> "结单归档"
-        "cancel", "cancelled", "canceled" -> "取消预约"
-        "reject" -> "退回返工"
-        "drop" -> "放弃工单"
-        "photo" -> "上传现场照片"
-        else -> status
-    }
-
 }
 
 /** 一张待上传的现场照片（已读入内存，避免缓存文件重名/被回收）。 */
@@ -439,5 +283,3 @@ class PhotoPayload(
     val bytes: ByteArray,
     val contentType: String = "image/jpeg"
 )
-
-class ApiException(message: String, val statusCode: Int? = null) : Exception(message)

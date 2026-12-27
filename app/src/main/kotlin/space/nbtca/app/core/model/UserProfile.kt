@@ -10,7 +10,7 @@ data class UserProfile(
     val username: String? = null,
     val avatar: String? = null,
     val roles: List<String> = emptyList(),
-    val memberId: String? = null,
+    val saturdayUserId: String? = null,
     val saturdayRole: String? = null
 ) {
     val isRepairAdmin: Boolean get() = hasAnyRole(roles, ADMIN_ROLES)

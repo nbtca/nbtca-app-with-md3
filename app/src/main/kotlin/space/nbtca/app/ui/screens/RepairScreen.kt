@@ -103,8 +103,8 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
     val auth by authManager.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
 
-    var tickets by remember { mutableStateOf<List<RepairTicket>>(emptyList()) }
-    var queueTickets by remember { mutableStateOf<List<RepairTicket>>(emptyList()) }
+    var tickets by remember(auth.profile?.sub, auth.effectiveRole) { mutableStateOf<List<RepairTicket>>(emptyList()) }
+    var queueTickets by remember(auth.profile?.sub, auth.effectiveRole) { mutableStateOf<List<RepairTicket>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var statusFilter by remember { mutableStateOf("all") }
     var tabIndex by remember { mutableIntStateOf(0) }
@@ -112,7 +112,7 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
     var calendar by remember { mutableStateOf<AssociationCalendar?>(null) }
 
     var showCreate by remember { mutableStateOf(false) }
-    var openedTicket by remember { mutableStateOf<RepairTicket?>(null) }
+    var openedTicket by remember(auth.profile?.sub, auth.effectiveRole) { mutableStateOf<RepairTicket?>(null) }
     var showCalendar by remember { mutableStateOf(false) }
     var roleMenuOpen by remember { mutableStateOf(false) }
     var showLoginPrompt by remember { mutableStateOf(false) }
@@ -131,16 +131,9 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
                     !auth.isLoggedIn -> Unit
                     isAdmin -> {
                         val publicQueue = apiClient.getPublicTickets(100)
-                        queue = publicQueue
+                        // Only public summaries carry actions. Never fetch private detail or contacts in a list.
                         val memberTickets = runCatching { apiClient.getMemberTickets(100) }.getOrDefault(emptyList())
-                        queue = mergeTickets(memberTickets, publicQueue)
-                        val pending = queue.filter { it.isOpen }.take(20)
-                        if (pending.isNotEmpty()) {
-                            val enriched = pending.map { ticket ->
-                                apiClient.getTicketDetail(ticket.id, ticket).getOrDefault(ticket)
-                            }.associateBy { it.id }
-                            queue = queue.map { enriched[it.id] ?: it }
-                        }
+                        queue = mergeTickets(publicQueue, memberTickets)
                         list = queue.filter { !it.isOpen }
                     }
                     isStaff -> {
@@ -177,7 +170,7 @@ fun RepairScreen(apiClient: ApiClient, authManager: AuthManager) {
         }
     }
 
-    LaunchedEffect(auth.isLoggedIn, auth.effectiveRole) {
+    LaunchedEffect(auth.isLoggedIn, auth.profile?.sub, auth.effectiveRole) {
         tabIndex = 0
         statusFilter = "all"
         loadTickets()
@@ -909,11 +902,8 @@ private fun AdminTicketCard(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = when {
-                    ticket.phone.isNotEmpty() -> "机主电话: ${ticket.phone}"
-                    ticket.qq.isNotEmpty() -> "机主 QQ: ${ticket.qq}"
-                    else -> "公开工单未提供联系方式"
-                },
+                text = ticket.memberName?.takeIf { it.isNotBlank() }?.let { "经办技术员: $it" }
+                    ?: if (ticket.isOpen) "待接单" else "技术员未公开",
                 fontSize = 12.sp,
                 color = AppThemeColors.textSecondary
             )
@@ -926,19 +916,20 @@ private fun AdminTicketCard(
                 .background(AppThemeColors.divider)
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            when (actionType) {
-                "accept" -> OutlinedButton(onClick = { onAccept(ticket) }) {
+            when {
+                actionType == "accept" && "accept" in ticket.availableActions -> OutlinedButton(onClick = { onAccept(ticket) }) {
                     Icon(Icons.Default.Handyman, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("接受工单 (接单)")
                 }
-                "audit" -> {
-                    TextButton(onClick = { onReject(ticket) }) {
+                actionType == "audit" && ("close" in ticket.availableActions || "reject" in ticket.availableActions) -> {
+                    TextButton(enabled = "reject" in ticket.availableActions, onClick = { onReject(ticket) }) {
                         Text("退回补充", color = Color(0xFFFF9800))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     androidx.compose.material3.Button(
                         onClick = { onClose(ticket) },
+                        enabled = "close" in ticket.availableActions,
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759))
                     ) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))

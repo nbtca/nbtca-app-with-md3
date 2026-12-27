@@ -18,17 +18,17 @@ data class RepairTicket(
     val deviceType: String = "",
     val description: String = "",
     val status: String = "open",
-    val clientId: String = "",
+    val isOwner: Boolean = false,
+    val isAssignee: Boolean = false,
+    val availableActions: Set<String> = emptySet(),
     val phone: String = "",
     val qq: String = "",
-    val contactPreference: String = "",
     val size: String = "",
     val photos: List<String> = emptyList(),
     val timeline: List<TicketTimeline> = emptyList(),
     val createdAt: String = "",
     val createdEpoch: Long = 0L,
     val updatedAt: String = "",
-    val memberId: String? = null,
     val memberName: String? = null,
     val memberAvatar: String? = null,
     val closedByName: String? = null
@@ -53,15 +53,10 @@ data class RepairTicket(
 
     val deviceTypeName: String get() = deviceType.ifEmpty { "设备" }
 
-    /** 联系方式仅本人、已接单技术员与管理员可见。 */
-    fun canViewContact(user: UserProfile?, isStaff: Boolean, isAdmin: Boolean): Boolean {
-        if (user == null) return false
-        if (isAdmin) return true
-        if (isStaff) {
-            val mid = user.memberId
-            return isAccepted || isCommitted || isClosed ||
-                (!mid.isNullOrEmpty() && memberId == mid)
-        }
-        return true
-    }
+    // V3 的操作权限由当前账号的公开详情返回，不能根据技术员昵称或全局角色推断。
+    val canUpdate: Boolean get() = isOwner && "update" in availableActions
+    val canCancel: Boolean get() = isOwner && "cancel" in availableActions
+    val canCommit: Boolean get() = isAssignee && "commit" in availableActions
+    val canDrop: Boolean get() = isAssignee && "drop" in availableActions
+    val canViewContact: Boolean get() = "viewContact" in availableActions
 }
