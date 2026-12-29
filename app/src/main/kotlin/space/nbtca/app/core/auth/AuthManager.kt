@@ -199,18 +199,19 @@ class AuthManager private constructor(context: Context) {
         }
 
         val sub = merged["sub"]?.takeIf { it.isNotBlank() }
-            ?: member?.get("memberId")
+            ?: member?.get("userId")
             ?: ""
         if (sub.isBlank()) throw IllegalStateException("身份服务未返回用户标识")
 
         return UserProfile(
             sub = sub,
-            name = merged["name"] ?: merged["username"] ?: member?.get("alias") ?: member?.get("name") ?: sub,
+            name = listOf(merged["name"], merged["username"], member?.get("alias"))
+                .firstOrNull { !it.isNullOrBlank() } ?: "NBTCA 用户",
             email = merged["email"] ?: "",
             username = merged["username"] ?: merged["preferred_username"] ?: member?.get("alias"),
             avatar = merged["picture"] ?: merged["avatar"] ?: member?.get("avatar"),
             roles = roles.toList(),
-            memberId = member?.get("memberId"),
+            saturdayUserId = member?.get("userId"),
             saturdayRole = member?.get("role")
         )
     }
@@ -318,7 +319,7 @@ class AuthManager private constructor(context: Context) {
     }
 
     companion object {
-        const val SATURDAY_ENDPOINT = "https://api.nbtca.space/v2"
+        const val SATURDAY_ENDPOINT = "https://api.nbtca.space/v3"
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
         private const val KEY_ID = "id_token"
